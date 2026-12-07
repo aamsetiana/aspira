@@ -117,6 +117,12 @@ macOS, atau sebaliknya. CI inilah satu-satunya cara membuktikan keenam target
 benar-benar bisa dibangun. Artefak hasil build bisa diunduh dari tab
 *Actions → pilih run → Artifacts*.
 
+> **Run berstatus `cancelled` itu normal.** Bila beberapa commit di-push
+> beruntun, build lama dibatalkan agar tidak menumpuk di antrean (20–40 menit
+> per build). Yang perlu dilihat adalah run untuk **commit terakhir**. Bila
+> ingin build dari commit tertentu, jalankan lewat *Actions → Build → Run
+> workflow* pada branch yang diinginkan.
+
 Android dan iOS sengaja tidak dibangun di CI karena butuh signing dan SDK
 tambahan; keduanya diuji manual (RANCANGAN §14.3).
 
