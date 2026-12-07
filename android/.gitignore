@@ -1,8 +1,7 @@
-gradle-wrapper.jar
-/.gradle
+# Gradle wrapper WAJIB di-commit agar proyek bisa di-build di mesin lain
+# dan di CI. Jangan tambahkan gradle-wrapper.jar / gradlew ke file ini.
+.gradle
 /captures/
-/gradlew
-/gradlew.bat
 /local.properties
 GeneratedPluginRegistrant.java
 .cxx/
