@@ -1,0 +1,354 @@
+-- ============================================================================
+-- UJI PERILAKU RLS & INTEGRITAS
+-- ----------------------------------------------------------------------------
+-- Menguji aturan RANCANGAN.md §10 secara langsung ke database, bukan lewat UI.
+-- Setiap uji mencetak PASS atau GAGAL. Diakhiri dengan ringkasan.
+-- ============================================================================
+
+\set ON_ERROR_STOP off
+\set QUIET on
+
+create schema if not exists test;
+
+-- Helper: catat hasil
+create or replace function test.assert(p_nama text, p_lulus boolean, p_detail text default '')
+returns void language plpgsql as $$
+begin
+  if p_lulus then
+    raise notice 'PASS  %', p_nama;
+  else
+    raise notice 'GAGAL % %', p_nama, p_detail;
+  end if;
+end $$;
+
+-- Helper: jalankan pernyataan, kembalikan true bila GAGAL (exception)
+-- SECURITY DEFINER agar pernyataan dijalankan dengan hak pemilik fungsi
+-- (superuser) — TIDAK BOLEH. Kita butuh pernyataan berjalan sebagai
+-- role pemanggil agar RLS benar-benar diuji.
+-- Karena itu fungsi ini hanya membungkus percobaan, dan pemanggilnya
+-- harus sudah berada di role yang diuji.
+create or replace function test.expect_error(p_sql text)
+returns boolean language plpgsql as $$
+begin
+  execute p_sql;
+  return false;   -- tidak error = tidak sesuai harapan
+exception when others then
+  return true;
+end $$;
+
+-- Helper: jalankan pernyataan, kembalikan jumlah baris terpengaruh.
+-- PENTING: RLS memblokir UPDATE/DELETE secara SENYAP (0 baris), bukan
+-- dengan melempar error. Karena itu uji keamanan harus memeriksa jumlah
+-- baris, bukan hanya menangkap exception.
+create or replace function test.affected_rows(p_sql text)
+returns integer language plpgsql as $$
+declare n integer;
+begin
+  execute p_sql;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Beri akses ke peran yang diuji
+grant usage on schema test to anon, authenticated;
+grant execute on all functions in schema test to anon, authenticated;
+
+-- ============================================================================
+-- PERSIAPAN: buat tiga pengguna (2 warga, 1 admin)
+-- ============================================================================
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('11111111-1111-1111-1111-111111111111', 'budi@example.com',  '{"nama":"Budi"}'),
+  ('22222222-2222-2222-2222-222222222222', 'sari@example.com',  '{"nama":"Sari"}'),
+  ('33333333-3333-3333-3333-333333333333', 'admin@example.com', '{"nama":"Admin"}');
+
+-- Trigger seharusnya sudah membuat profil otomatis dengan peran 'warga'
+select test.assert('trigger membuat profil otomatis',
+  (select count(*) from profiles) = 3);
+
+select test.assert('peran awal selalu warga',
+  (select bool_and(peran = 'warga') from profiles));
+
+-- Jadikan satu admin (seperti dilakukan dari dasbor Supabase / service role)
+-- Catatan: auth.uid() masih null di sini, dan trigger penjaga peran
+-- memerlukan admin. Untuk seed awal, matikan trigger sementara.
+alter table profiles disable trigger aspira_profiles_guard_role;
+update profiles set peran = 'admin'
+  where id = '33333333-3333-3333-3333-333333333333';
+alter table profiles enable trigger aspira_profiles_guard_role;
+
+select test.assert('admin berhasil ditetapkan',
+  (select peran = 'admin' from profiles where id = '33333333-3333-3333-3333-333333333333'));
+
+-- ============================================================================
+-- UJI 1: Warga tidak bisa mengubah perannya sendiri
+-- ============================================================================
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+select test.assert('warga TIDAK bisa menaikkan peran sendiri',
+  test.expect_error($$
+    update profiles set peran = 'admin'
+    where id = '11111111-1111-1111-1111-111111111111'
+  $$));
+
+select test.assert('warga TIDAK bisa mengubah nama orang lain (0 baris)',
+  test.affected_rows($$
+    update profiles set nama = 'Diretas'
+    where id = '22222222-2222-2222-2222-222222222222'
+  $$) = 0);
+
+select test.assert('warga BISA mengubah namanya sendiri (1 baris)',
+  test.affected_rows($$
+    update profiles set nama = 'Budi Santoso'
+    where id = '11111111-1111-1111-1111-111111111111'
+  $$) = 1);
+
+-- ============================================================================
+-- UJI 2: Warga membuat laporan
+-- ============================================================================
+
+insert into reports (id, pelapor_id, kategori, deskripsi, latitude, longitude)
+values ('aaaaaaaa-0000-0000-0000-000000000001',
+        '11111111-1111-1111-1111-111111111111',
+        'jalan_rusak', 'Jalan berlubang besar di depan pasar', -6.9250, 107.7200);
+
+select test.assert('warga bisa membuat laporan di dalam wilayah',
+  (select count(*) from reports) = 1);
+
+select test.assert('warga TIDAK bisa membuat laporan atas nama orang lain',
+  test.expect_error($$
+    insert into reports (pelapor_id, kategori, deskripsi, latitude, longitude)
+    values ('22222222-2222-2222-2222-222222222222',
+            'sampah', 'Laporan palsu atas nama orang lain', -6.9250, 107.7200)
+  $$));
+
+select test.assert('laporan di luar wilayah simulasi ditolak',
+  test.expect_error($$
+    insert into reports (pelapor_id, kategori, deskripsi, latitude, longitude)
+    values ('11111111-1111-1111-1111-111111111111',
+            'sampah', 'Laporan jauh di luar wilayah', -6.1000, 106.8000)
+  $$));
+
+-- ============================================================================
+-- UJI 3: Warga TIDAK bisa menulis status_history (aturan terpenting)
+-- ============================================================================
+
+select test.assert('warga TIDAK bisa menulis status_history',
+  test.expect_error($$
+    insert into status_history (report_id, status, catatan)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', 'selesai', 'Palsu')
+  $$));
+
+-- ============================================================================
+-- UJI 4: Warga tidak bisa mengubah status laporan
+-- ============================================================================
+
+select test.assert('warga TIDAK bisa mengubah status laporan',
+  test.expect_error($$
+    update reports set status = 'selesai'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000001'
+  $$));
+
+select test.assert('warga TIDAK bisa memanggil RPC ubah status',
+  test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'diverifikasi', null)
+  $$));
+
+-- ============================================================================
+-- UJI 5: Warga bisa mendukung, tapi hanya sekali
+-- ============================================================================
+
+select aspira_support_report('aaaaaaaa-0000-0000-0000-000000000001');
+select aspira_support_report('aaaaaaaa-0000-0000-0000-000000000001');  -- idempoten
+
+select test.assert('dukungan ganda tidak menghasilkan baris ganda',
+  (select count(*) from report_supports
+    where warga_id = '11111111-1111-1111-1111-111111111111') = 1);
+
+reset role;
+
+-- ============================================================================
+-- UJI 6: Admin mengubah status
+-- ============================================================================
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+
+select test.assert('admin bisa memverifikasi laporan',
+  not test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'diverifikasi', 'Sudah dicek')
+  $$));
+
+select test.assert('riwayat status tercatat otomatis',
+  (select count(*) from status_history
+    where report_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 1);
+
+select test.assert('transisi tidak sah ditolak (diverifikasi -> selesai)',
+  test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'selesai', 'Lompat')
+  $$));
+
+select test.assert('admin bisa memproses laporan',
+  not test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'diproses', 'Petugas turun')
+  $$));
+
+select test.assert('selesai tanpa foto hasil DITOLAK',
+  test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'selesai', 'Selesai')
+  $$));
+
+-- Unggah foto hasil, lalu coba lagi
+insert into report_photos (report_id, jalur_file, jenis, urutan)
+values ('aaaaaaaa-0000-0000-0000-000000000001',
+        'aaaaaaaa-0000-0000-0000-000000000001/hasil1.jpg', 'hasil', 0);
+
+select test.assert('selesai DENGAN foto hasil diterima',
+  not test.expect_error($$
+    select aspira_change_report_status(
+      'aaaaaaaa-0000-0000-0000-000000000001', 'selesai', 'Sudah diperbaiki')
+  $$));
+
+select test.assert('riwayat status berisi 3 entri',
+  (select count(*) from status_history
+    where report_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 3);
+
+-- ============================================================================
+-- UJI 7: status_history append-only
+-- ============================================================================
+
+select test.assert('status_history TIDAK bisa diubah (0 baris)',
+  test.affected_rows($$
+    update status_history set catatan = 'Dimanipulasi'
+  $$) = 0);
+
+select test.assert('status_history TIDAK bisa dihapus (0 baris)',
+  test.affected_rows($$
+    delete from status_history
+  $$) = 0);
+
+-- Verifikasi tambahan: isi riwayat tidak berubah
+reset role;
+select test.assert('isi riwayat tetap utuh setelah percobaan manipulasi',
+  (select count(*) from status_history
+    where catatan = 'Dimanipulasi') = 0);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+
+-- ============================================================================
+-- UJI 8: Batas jumlah foto
+-- ============================================================================
+
+insert into report_photos (report_id, jalur_file, jenis, urutan)
+values ('aaaaaaaa-0000-0000-0000-000000000001', 'x/2.jpg', 'hasil', 1);
+
+select test.assert('foto hasil ke-3 DITOLAK (maks 2)',
+  test.expect_error($$
+    insert into report_photos (report_id, jalur_file, jenis, urutan)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', 'x/3.jpg', 'hasil', 2)
+  $$));
+
+-- ============================================================================
+-- UJI 9: Penolakan wajib beralasan
+-- ----------------------------------------------------------------------------
+-- CATATAN: laporan uji ini HARUS dibuat oleh pemiliknya sendiri. Admin tidak
+-- boleh membuat laporan atas nama warga (RLS), jadi kita ganti peran dulu.
+-- ============================================================================
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+
+insert into reports (id, pelapor_id, kategori, deskripsi, latitude, longitude)
+values ('bbbbbbbb-0000-0000-0000-000000000002',
+        '22222222-2222-2222-2222-222222222222',
+        'sampah', 'Tumpukan sampah di pinggir kali', -6.9260, 107.7210);
+
+-- Kembali sebagai admin untuk menolak
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+
+select test.assert('menolak TANPA alasan ditolak',
+  test.expect_error($$
+    select aspira_change_report_status(
+      'bbbbbbbb-0000-0000-0000-000000000002', 'ditolak', null)
+  $$));
+
+select test.assert('menolak DENGAN alasan diterima',
+  not test.expect_error($$
+    select aspira_change_report_status(
+      'bbbbbbbb-0000-0000-0000-000000000002', 'ditolak', 'Bukan wilayah kita')
+  $$));
+
+-- ============================================================================
+-- UJI 10: Deteksi laporan serupa (radius 50 m)
+-- ============================================================================
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+-- Laporan di ~11 m dari titik acuan
+insert into reports (pelapor_id, kategori, deskripsi, latitude, longitude)
+values ('11111111-1111-1111-1111-111111111111',
+        'jalan_rusak', 'Lubang kedua dekat pasar', -6.9251, 107.7200);
+
+select test.assert('laporan serupa dalam 50 m terdeteksi',
+  (select count(*) from aspira_reports_nearby(-6.9250, 107.7200, 50, 'jalan_rusak')) >= 2);
+
+-- Titik acuan itu sendiri berjarak 0 m, jadi radius 5 m tetap memuatnya.
+-- Yang diuji: laporan 11 m TIDAK masuk radius 5 m.
+select test.assert('laporan 11 m tidak masuk radius 5 m',
+  not exists (
+    select 1 from aspira_reports_nearby(-6.9250, 107.7200, 5, 'jalan_rusak') n
+    where n.jarak_m > 5
+  ));
+
+select test.assert('radius 5 m hanya memuat laporan di titik acuan',
+  (select count(*) from aspira_reports_nearby(-6.9250, 107.7200, 5, 'jalan_rusak')) = 1);
+
+reset role;
+
+-- ============================================================================
+-- UJI 11: Aspirasi
+-- ============================================================================
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into aspirations (pembuat_id, judul, isi)
+values ('11111111-1111-1111-1111-111111111111',
+        'Tambah lampu penerangan', 'Mohon tambah lampu di gang RT 3');
+
+insert into aspiration_supports (warga_id, aspiration_id)
+select '11111111-1111-1111-1111-111111111111', id from aspirations limit 1;
+
+select test.assert('dukungan aspirasi ganda ditolak',
+  test.expect_error($$
+    insert into aspiration_supports (warga_id, aspiration_id)
+    select '11111111-1111-1111-1111-111111111111', id from aspirations limit 1
+  $$));
+
+select test.assert('warga TIDAK bisa mengubah status aspirasi',
+  test.expect_error($$
+    update aspirations set status = 'diterima'
+  $$));
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+
+select test.assert('admin bisa menanggapi aspirasi',
+  not test.expect_error($$
+    update aspirations set status = 'diterima', tanggapan = 'Akan diusulkan'
+  $$));
+
+reset role;

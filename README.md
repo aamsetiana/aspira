@@ -1,0 +1,190 @@
+# ASPIRA — Lapor Warga dan Aspirasi
+
+Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu memantau penanganannya.
+
+**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Tooling agent: [TOOLING.md](TOOLING.md)
+
+---
+
+## Status
+
+| Bagian | Status |
+|---|---|
+| Rancangan (konsep, arsitektur, multiplatform) | ✅ selesai |
+| Skema database + RLS | ✅ selesai, **32 uji lulus** |
+| Scaffold 6 platform | ✅ selesai |
+| Build web + macOS | ✅ terverifikasi |
+| Fitur aplikasi (UI, alur) | ⬜ belum — mulai minggu 2 |
+
+---
+
+## Prasyarat
+
+| Alat | Versi | Catatan |
+|---|---|---|
+| Flutter | 3.50+ | `flutter --version` |
+| Dart | 3.14+ | ikut Flutter |
+| PostgreSQL | 16+ | hanya untuk menguji SQL secara lokal |
+| Akun Supabase | gratis | untuk backend sungguhan |
+
+**Status toolchain di mesin pengembangan ini** (`flutter doctor`):
+
+| Target | Status | Yang perlu dilakukan |
+|---|---|---|
+| macOS | ✅ siap | — |
+| Web | ❌ | Install Chrome, atau set `CHROME_EXECUTABLE` |
+| Android | ❌ | `sdkmanager "cmdline-tools;latest"` lalu `flutter doctor --android-licenses` |
+| iOS | ⚠️ | `brew install cocoapods` |
+| Windows / Linux | ❌ | **Tidak bisa dibangun dari macOS.** Butuh mesin Windows/Linux atau CI. |
+
+---
+
+## Menjalankan
+
+### 1. Siapkan Supabase
+
+1. Buat proyek di [supabase.com](https://supabase.com).
+2. Jalankan migrasi berurutan di SQL Editor:
+   - `supabase/migrations/0001_initial_schema.sql`
+   - `supabase/migrations/0002_rls_and_guards.sql`
+3. Ambil **Project URL** dan **Publishable key** dari *Project Settings → API*.
+
+> **Penting:** setelah `0001` dan sebelum `0002`, tabel belum terlindungi RLS.
+> Jangan membuka akses publik di antara keduanya.
+
+### 2. Jadikan diri Anda admin
+
+Pendaftaran selalu menghasilkan peran `warga` (ini disengaja). Untuk admin pertama,
+jalankan di SQL Editor:
+
+```sql
+update profiles set peran = 'admin'
+where id = (select id from auth.users where email = 'email-anda@contoh.com');
+```
+
+Setelah itu, peran hanya bisa diubah lewat dasbor Supabase.
+
+### 3. Jalankan aplikasi
+
+```bash
+flutter pub get
+
+flutter run \
+  --dart-define=SUPABASE_URL=https://<proyek>.supabase.co \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
+
+Per platform:
+
+```bash
+flutter run -d chrome     # web
+flutter run -d macos      # macOS
+flutter run -d android    # Android (butuh emulator/perangkat)
+flutter run -d ios        # iOS (butuh simulator + CocoaPods)
+```
+
+Untuk Windows dan Linux, jalankan di mesin yang sesuai:
+
+```bash
+flutter run -d windows    # di Windows
+flutter run -d linux      # di Linux
+```
+
+**Jangan commit kunci.** Gunakan `--dart-define`, atau file `dart_define.json`
+yang sudah masuk `.gitignore`.
+
+---
+
+## Menguji SQL secara lokal
+
+Tidak perlu Docker atau Supabase CLI. Cukup PostgreSQL:
+
+```bash
+./scripts/test-sql.sh
+```
+
+Skrip ini membuat database sementara, menjalankan shim Supabase, kedua migrasi,
+lalu **32 pengujian perilaku RLS**. Keluar dengan kode ≠ 0 bila ada yang gagal.
+
+Yang diuji antara lain:
+
+- Warga tidak bisa menaikkan peran sendiri
+- Warga tidak bisa menulis `status_history`
+- Warga tidak bisa mengubah status laporan
+- Status `selesai` ditolak tanpa foto hasil
+- Penolakan ditolak tanpa alasan
+- `status_history` tidak bisa diubah/dihapus
+- Dukungan ganda ditolak
+- Laporan di luar wilayah simulasi ditolak
+
+> **Catatan penting untuk pengembangan:** RLS memblokir UPDATE/DELETE secara
+> **senyap** (0 baris terpengaruh), bukan dengan melempar error. Saat menulis
+> repository, periksa jumlah baris yang dikembalikan — jangan hanya
+> menangkap exception.
+
+---
+
+## Mengubah wilayah simulasi
+
+Wilayah diatur di **satu tempat**: fungsi `aspira_area_bounds()` pada
+`supabase/migrations/0001_initial_schema.sql`.
+
+```sql
+create or replace function aspira_area_bounds()
+returns table (min_lat double precision, max_lat double precision,
+               min_lng double precision, max_lng double precision)
+...
+  select -6.9400, -6.9150, 107.7100, 107.7350;   -- ubah di sini
+```
+
+Semua validasi pin memakai fungsi ini, jadi cukup diubah sekali. Untuk proyek
+yang sudah berjalan, terapkan perubahan lewat migrasi baru — jangan edit
+migrasi yang sudah dijalankan.
+
+---
+
+## Struktur
+
+```
+lib/
+├── main.dart                 # titik masuk
+├── app/
+│   ├── app.dart              # widget akar
+│   ├── router.dart           # go_router + redirect peran
+│   ├── theme.dart            # Material 3 + warna status
+│   └── breakpoints.dart      # compact / medium / expanded
+├── core/
+│   └── supabase.dart         # inisialisasi klien
+supabase/
+├── migrations/
+│   ├── 0001_initial_schema.sql
+│   └── 0002_rls_and_guards.sql
+└── tests/
+    ├── 00_supabase_shim.sql  # simulasi auth.users & auth.uid() (lokal)
+    └── 01_rls_behaviour.sql  # 32 pengujian
+scripts/
+└── test-sql.sh
+```
+
+Struktur lengkap yang dituju (per fitur) ada di [RANCANGAN.md Lampiran B](RANCANGAN.md#lampiran-b--struktur-folder).
+
+---
+
+## Langkah berikutnya
+
+| Minggu | Fokus |
+|---|---|
+| 2 | Autentikasi, profil, navigasi adaptif (3 bentuk), sesi Supabase |
+| 3 | Formulir lapor, kamera/pemilih berkas, GPS, kompresi foto |
+| 4 | Riwayat, detail, peta, kelola laporan admin — **alur status utuh** |
+| 5 | Aspirasi, dasbor, fitur tambahan |
+| 6 | Pengujian 6 platform, dokumentasi, latihan demo |
+
+**Batas aman: akhir minggu 4.** Jika alur status belum utuh, hentikan semua
+fitur Tambahan.
+
+---
+
+## Lisensi
+
+Proyek tugas kuliah.

@@ -1,0 +1,10 @@
+# Tooling directories — these are agent harness installs, not project source.
+# Indexing them pollutes the graph with ~1000 unrelated files.
+.agents/
+.claude/
+.opencode/
+graphify-out/
+
+# Agent-generated working state
+.hallmark/
+*.graphify-bak

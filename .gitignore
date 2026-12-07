@@ -1,0 +1,85 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test & coverage
+coverage/
+.nyc_output/
+
+# Graphify generated graph (regenerate with `graphify .`)
+# Comment this out to commit the graph and share it with the team.
+graphify-out/
+
+# Hallmark working state
+.hallmark/
+
+# Agent harness local state (keep skills/config committed, ignore caches)
+.claude/ecc/install-state.json
+.claude/settings.json.graphify-bak
+.claude/settings.local.json
+.agents/skills/*/node_modules/
+
+# ── Flutter ────────────────────────────────────────────────────────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.pub-cache/
+.pub/
+build/
+doc/api/
+
+# Flutter — macOS / iOS
+**/Pods/
+**/.symlinks/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/xcuserdata/
+
+# Flutter — Android
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/key.properties
+*.jks
+*.keystore
+
+# Flutter — Windows / Linux
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+
+# Konfigurasi rahasia
+dart_define.json
+*.dart_define.json
