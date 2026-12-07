@@ -53,19 +53,30 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_nama text;
 begin
+  -- Urutan sumber nama: metadata 'nama' → bagian lokal email → fallback.
+  -- Hasilnya WAJIB memenuhi constraint 2..80 karakter. Email seperti
+  -- "x@y.com" menghasilkan bagian lokal 1 karakter, jadi harus di-fallback
+  -- agar pendaftaran tidak gagal hanya karena email pendek.
+  v_nama := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'nama', '')), '');
+
+  if v_nama is null or char_length(v_nama) < 2 then
+    v_nama := nullif(btrim(split_part(coalesce(new.email, ''), '@', 1)), '');
+  end if;
+
+  if v_nama is null or char_length(v_nama) < 2 then
+    v_nama := 'Warga';
+  end if;
+
+  -- Jaga batas atas agar tidak melanggar constraint.
+  v_nama := left(v_nama, 80);
+
   insert into public.profiles (id, nama, peran)
-  values (
-    new.id,
-    -- Ambil nama dari metadata bila ada, jika tidak pakai bagian lokal email.
-    coalesce(
-      nullif(btrim(new.raw_user_meta_data ->> 'nama'), ''),
-      nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
-      'Warga'
-    ),
-    'warga'   -- peran tidak pernah diambil dari input pengguna
-  )
+  values (new.id, v_nama, 'warga')   -- peran tidak pernah dari input pengguna
   on conflict (id) do nothing;
+
   return new;
 end;
 $$;

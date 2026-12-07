@@ -1,0 +1,84 @@
+# ============================================================================
+# ASPIRA — CI: analisis, uji, dan uji SQL
+# ----------------------------------------------------------------------------
+# Berjalan di setiap push dan pull request.
+#
+# Flutter dipin ke versi yang sama dengan mesin pengembangan (3.50.1).
+# Menaikkan versi Flutter = ubah di sini DAN di mesin lokal, agar hasil CI
+# tidak berbeda dari hasil lokal.
+# ============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Batalkan run lama bila ada push baru ke branch yang sama.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  # ── Analisis statis + uji unit/widget ─────────────────────────────────────
+  flutter:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Ambil dependensi
+        run: flutter pub get
+
+      - name: Analisis statis
+        run: flutter analyze --fatal-infos
+
+      - name: Uji
+        run: flutter test --reporter expanded
+
+  # ── Uji skema database + RLS ──────────────────────────────────────────────
+  # Menjalankan 32 pengujian perilaku RLS terhadap PostgreSQL sungguhan.
+  # Tidak butuh Docker atau Supabase CLI: cukup service container postgres.
+  sql:
+    name: SQL & RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Jalankan pengujian SQL
+        run: ./scripts/test-sql.sh

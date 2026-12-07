@@ -69,6 +69,20 @@ select test.assert('trigger membuat profil otomatis',
 select test.assert('peran awal selalu warga',
   (select bool_and(peran = 'warga') from profiles));
 
+-- Regresi: email dengan bagian lokal 1 karakter ("x@y.com") tidak boleh
+-- menggagalkan pendaftaran. Trigger harus jatuh ke nama fallback.
+insert into auth.users (id, email) values
+  ('44444444-4444-4444-4444-444444444444', 'x@y.com'),
+  ('55555555-5555-5555-5555-555555555555', 'ab@y.com');
+
+select test.assert('email pendek tetap menghasilkan profil yang sah',
+  (select count(*) from profiles
+    where id in ('44444444-4444-4444-4444-444444444444',
+                 '55555555-5555-5555-5555-555555555555')) = 2);
+
+select test.assert('nama fallback memenuhi minimal 2 karakter',
+  (select bool_and(char_length(nama) >= 2) from profiles));
+
 -- Jadikan satu admin (seperti dilakukan dari dasbor Supabase / service role)
 -- Catatan: auth.uid() masih null di sini, dan trigger penjaga peran
 -- memerlukan admin. Untuk seed awal, matikan trigger sementara.

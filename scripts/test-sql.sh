@@ -3,7 +3,7 @@
 # ASPIRA — Uji SQL lokal
 # ----------------------------------------------------------------------------
 # Membuat database sementara, menjalankan shim Supabase + kedua migrasi,
-# lalu menjalankan 32 pengujian perilaku RLS.
+# lalu menjalankan 34 pengujian perilaku RLS.
 #
 # Butuh: PostgreSQL 16+ (psql, createdb, dropdb) berjalan di localhost.
 # Tidak butuh Docker maupun Supabase CLI.

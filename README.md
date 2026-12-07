@@ -1,5 +1,8 @@
 # ASPIRA — Lapor Warga dan Aspirasi
 
+[![CI](https://github.com/aamsetiana/aspira/actions/workflows/ci.yml/badge.svg)](https://github.com/aamsetiana/aspira/actions/workflows/ci.yml)
+[![Build](https://github.com/aamsetiana/aspira/actions/workflows/build.yml/badge.svg)](https://github.com/aamsetiana/aspira/actions/workflows/build.yml)
+
 Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu memantau penanganannya.
 
 **Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Tooling agent: [TOOLING.md](TOOLING.md)
@@ -11,10 +14,15 @@ Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu mema
 | Bagian | Status |
 |---|---|
 | Rancangan (konsep, arsitektur, multiplatform) | ✅ selesai |
-| Skema database + RLS | ✅ selesai, **32 uji lulus** |
+| Skema database + RLS | ✅ selesai, **34 uji lulus** |
 | Scaffold 6 platform | ✅ selesai |
 | Build web + macOS | ✅ terverifikasi |
+| CI (analisis, uji, SQL, build 4 platform) | ✅ terpasang |
 | Fitur aplikasi (UI, alur) | ⬜ belum — mulai minggu 2 |
+
+CI berjalan otomatis di setiap push. Karena Flutter tidak bisa membangun Windows
+dari macOS, **CI inilah yang membuktikan Windows dan Linux benar-benar bisa
+dibangun**. Artefak hasil build bisa diunduh dari tab *Actions*.
 
 ---
 
@@ -104,7 +112,7 @@ Tidak perlu Docker atau Supabase CLI. Cukup PostgreSQL:
 ```
 
 Skrip ini membuat database sementara, menjalankan shim Supabase, kedua migrasi,
-lalu **32 pengujian perilaku RLS**. Keluar dengan kode ≠ 0 bila ada yang gagal.
+lalu **34 pengujian perilaku RLS**. Keluar dengan kode ≠ 0 bila ada yang gagal.
 
 Yang diuji antara lain:
 
@@ -161,7 +169,7 @@ supabase/
 │   └── 0002_rls_and_guards.sql
 └── tests/
     ├── 00_supabase_shim.sql  # simulasi auth.users & auth.uid() (lokal)
-    └── 01_rls_behaviour.sql  # 32 pengujian
+    └── 01_rls_behaviour.sql  # 34 pengujian
 scripts/
 └── test-sql.sh
 ```
