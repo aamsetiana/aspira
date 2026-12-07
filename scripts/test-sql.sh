@@ -62,9 +62,22 @@ echo "────────────────────────�
 echo "Lulus: $PASS   Gagal: $FAIL   Error: $ERRORS"
 echo "─────────────────────────────────────────"
 
+# ── Gerbang jumlah uji ─────────────────────────────────────────────────────
+# Tanpa ini, menghapus uji secara rapi (SQL tetap valid) akan membuat skrip
+# "lulus" dengan lebih sedikit pengujian — kegagalan yang tidak terlihat.
+# Bila Anda menambah/menghapus uji dengan sengaja, ubah angka ini.
+HARAP_LULUS="${ASPIRA_EXPECTED_PASS:-34}"
+
 if [ "$FAIL" -gt 0 ] || [ "$ERRORS" -gt 0 ]; then
   echo "✗ Ada pengujian yang gagal." >&2
   exit 1
 fi
 
-echo "✓ Semua pengujian lulus."
+if [ "$PASS" -ne "$HARAP_LULUS" ]; then
+  echo "✗ Jumlah uji lulus $PASS, seharusnya $HARAP_LULUS." >&2
+  echo "  Kemungkinan ada uji yang terhapus atau tidak pernah berjalan." >&2
+  echo "  Bila perubahan ini disengaja, perbarui HARAP_LULUS di skrip ini." >&2
+  exit 1
+fi
+
+echo "✓ Semua $PASS pengujian lulus."

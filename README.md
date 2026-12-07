@@ -149,6 +149,11 @@ Tidak perlu Docker atau Supabase CLI. Cukup PostgreSQL:
 Skrip ini membuat database sementara, menjalankan shim Supabase, kedua migrasi,
 lalu **34 pengujian perilaku RLS**. Keluar dengan kode ≠ 0 bila ada yang gagal.
 
+Skrip juga memeriksa **jumlah** uji yang lulus, bukan hanya ada/tidaknya
+kegagalan. Tanpa pemeriksaan itu, menghapus uji secara rapi (SQL tetap valid)
+akan membuat skrip "lulus" dengan lebih sedikit pengujian. Bila Anda sengaja
+menambah atau menghapus uji, perbarui `HARAP_LULUS` di skrip.
+
 Yang diuji antara lain:
 
 - Warga tidak bisa menaikkan peran sendiri
