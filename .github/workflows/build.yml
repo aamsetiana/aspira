@@ -101,7 +101,8 @@ jobs:
           # (22.04→12, 24.04→13/14). Cari yang tersedia, bukan hardcode.
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev
+            libgtk-3-dev liblzma-dev \
+            libsecret-1-dev
           STDCPP=$(apt-cache search --names-only '^libstdc\+\+-[0-9]+-dev$' \
             | awk '{print $1}' | sort -V | tail -1)
           if [ -n "$STDCPP" ]; then
