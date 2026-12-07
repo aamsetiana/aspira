@@ -16,9 +16,20 @@ Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu mema
 | Rancangan (konsep, arsitektur, multiplatform) | ✅ selesai |
 | Skema database + RLS | ✅ selesai, **34 uji lulus** |
 | Scaffold 6 platform | ✅ selesai |
-| Build web + macOS | ✅ terverifikasi |
-| CI (analisis, uji, SQL, build 4 platform) | ✅ terpasang |
+| Build 6 platform | ✅ terverifikasi (4 lewat CI, 2 diuji manual) |
+| CI (analisis, uji, SQL, build 4 platform) | ✅ lulus, artefak tersedia |
 | Fitur aplikasi (UI, alur) | ⬜ belum — mulai minggu 2 |
+
+**Hasil build terakhir** (run [`47863117407`](https://github.com/aamsetiana/aspira/actions/runs/47863117407), commit `8c25f0b`):
+
+| Target | Status | Artefak |
+|---|---|---|
+| Web | ✅ | 13,5 MB |
+| Windows | ✅ | 11,5 MB |
+| Linux | ✅ | 9,3 MB |
+| macOS | ✅ | 50,0 MB |
+| Android | ⬜ diuji manual | butuh SDK + signing |
+| iOS | ⬜ diuji manual | butuh CocoaPods + signing |
 
 CI berjalan otomatis di setiap push. Karena Flutter tidak bisa membangun Windows
 dari macOS, **CI inilah yang membuktikan Windows dan Linux benar-benar bisa
