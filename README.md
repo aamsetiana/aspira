@@ -103,8 +103,42 @@ yang sudah masuk `.gitignore`.
 
 ---
 
-## Menguji SQL secara lokal
+## CI dan build multiplatform
 
+Dua workflow berjalan otomatis di setiap push dan pull request:
+
+| Workflow | Isi |
+|---|---|
+| **CI** (`ci.yml`) | `flutter analyze --fatal-infos`, `flutter test`, dan 34 uji RLS terhadap PostgreSQL 16 |
+| **Build** (`build.yml`) | Build Web, macOS, Windows, dan Linux; artefak disimpan 14 hari |
+
+**Kenapa CI penting di proyek ini:** Flutter tidak bisa membangun Windows dari
+macOS, atau sebaliknya. CI inilah satu-satunya cara membuktikan keenam target
+benar-benar bisa dibangun. Artefak hasil build bisa diunduh dari tab
+*Actions → pilih run → Artifacts*.
+
+Android dan iOS sengaja tidak dibangun di CI karena butuh signing dan SDK
+tambahan; keduanya diuji manual (RANCANGAN §14.3).
+
+### Dependensi native Linux
+
+`flutter build linux` butuh paket sistem berikut. Tanpa `libsecret-1-dev`,
+build gagal di tahap CMake dengan pesan
+`The following required packages were not found: libsecret-1>=0.18.4`.
+
+```bash
+sudo apt-get install -y \
+  clang cmake ninja-build pkg-config \
+  libgtk-3-dev liblzma-dev libsecret-1-dev
+```
+
+`libsecret` dibutuhkan oleh `flutter_secure_storage_linux` (penyimpanan token).
+Ini satu-satunya paket native tambahan yang dibutuhkan dependensi kita —
+sudah diverifikasi dengan memeriksa `pkg_check_modules` di seluruh plugin Linux.
+
+---
+
+## Menguji SQL secara lokal
 Tidak perlu Docker atau Supabase CLI. Cukup PostgreSQL:
 
 ```bash
