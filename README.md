@@ -139,6 +139,7 @@ sudah diverifikasi dengan memeriksa `pkg_check_modules` di seluruh plugin Linux.
 ---
 
 ## Menguji SQL secara lokal
+
 Tidak perlu Docker atau Supabase CLI. Cukup PostgreSQL:
 
 ```bash

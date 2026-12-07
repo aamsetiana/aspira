@@ -25,7 +25,11 @@ on:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # Build desktop memakan puluhan menit. Di PR, membatalkan run lama itu hemat.
+  # Di main, JANGAN dibatalkan: setiap commit di main harus menghasilkan
+  # artefak lengkap keenam platform. Kalau dibatalkan, riwayat build main
+  # jadi bolong dan tidak bisa dipakai untuk demo.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FLUTTER_VERSION: '3.50.1'
