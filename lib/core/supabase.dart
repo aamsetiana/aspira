@@ -21,6 +21,14 @@ const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const String _supabasePublishableKey =
     String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
+/// Aktifkan mode demo lokal tanpa proyek Supabase live:
+///   flutter run --dart-define=ASPIRA_DEMO_MODE=true
+const bool kDemoMode = bool.fromEnvironment('ASPIRA_DEMO_MODE');
+
+/// True bila kredensial Supabase sudah dikirim lewat `--dart-define`.
+bool get isSupabaseConfigured =>
+    _supabaseUrl.isNotEmpty && _supabasePublishableKey.isNotEmpty;
+
 /// Klien Supabase global. Hanya boleh diakses dari lapisan repository
 /// (RANCANGAN §8.2) — widget tidak boleh memakainya langsung.
 SupabaseClient get supabase => Supabase.instance.client;

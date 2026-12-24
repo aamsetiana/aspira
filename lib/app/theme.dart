@@ -10,16 +10,26 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/models/enums.dart';
+
 /// Warna utama aplikasi (biru tua), dipakai sebagai seed Material 3.
 const Color kSeedColor = Color(0xFF1A3A6B);
 
 /// Warna status. Dipakai HANYA bersama label teks.
 abstract final class StatusColors {
-  static const Color menunggu = Color(0xFF6B7280);      // abu-abu
-  static const Color diverifikasi = Color(0xFF2563EB);  // biru
-  static const Color diproses = Color(0xFFEA580C);      // oranye
-  static const Color selesai = Color(0xFF16A34A);       // hijau
-  static const Color ditolak = Color(0xFFDC2626);       // merah
+  static const Color menunggu = Color(0xFF6B7280); // abu-abu
+  static const Color diverifikasi = Color(0xFF2563EB); // biru
+  static const Color diproses = Color(0xFFEA580C); // oranye
+  static const Color selesai = Color(0xFF16A34A); // hijau
+  static const Color ditolak = Color(0xFFDC2626); // merah
+
+  static Color forStatus(ReportStatus status) => switch (status) {
+    ReportStatus.menunggu => menunggu,
+    ReportStatus.diverifikasi => diverifikasi,
+    ReportStatus.diproses => diproses,
+    ReportStatus.selesai => selesai,
+    ReportStatus.ditolak => ditolak,
+  };
 }
 
 /// Warna status aspirasi.
@@ -27,12 +37,18 @@ abstract final class AspirationStatusColors {
   static const Color ditinjau = Color(0xFF6B7280);
   static const Color diterima = Color(0xFF16A34A);
   static const Color belumDapatDilaksanakan = Color(0xFFDC2626);
+
+  static Color forStatus(AspirationStatus status) => switch (status) {
+    AspirationStatus.ditinjau => ditinjau,
+    AspirationStatus.diterima => diterima,
+    AspirationStatus.belumDapatDilaksanakan => belumDapatDilaksanakan,
+  };
 }
 
-ThemeData buildLightTheme() {
+ThemeData _buildTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
     seedColor: kSeedColor,
-    brightness: Brightness.light,
+    brightness: brightness,
   );
 
   return ThemeData(
@@ -49,6 +65,12 @@ ThemeData buildLightTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
     ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
     inputDecorationTheme: const InputDecorationTheme(
       border: OutlineInputBorder(),
       // Tidak ada teks lebih kecil dari 12 sp (RANCANGAN §13)
@@ -58,10 +80,6 @@ ThemeData buildLightTheme() {
   );
 }
 
-ThemeData buildDarkTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: kSeedColor,
-    brightness: Brightness.dark,
-  );
-  return ThemeData(colorScheme: scheme, useMaterial3: true);
-}
+ThemeData buildLightTheme() => _buildTheme(Brightness.light);
+
+ThemeData buildDarkTheme() => _buildTheme(Brightness.dark);
