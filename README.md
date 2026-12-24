@@ -5,7 +5,7 @@
 
 Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu memantau penanganannya.
 
-**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Tooling agent: [TOOLING.md](TOOLING.md)
+**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Pembagian tugas: [PEMBAGIAN_TUGAS.md](PEMBAGIAN_TUGAS.md) · Tooling agent: [TOOLING.md](TOOLING.md) · Desain UI: [desain/README.md](desain/README.md)
 
 ---
 
@@ -229,9 +229,19 @@ supabase/
     └── 01_rls_behaviour.sql  # 34 pengujian
 scripts/
 └── test-sql.sh
+PEMBAGIAN_TUGAS.md            # pembagian tugas tim & tautan GitHub Issues
+desain/                       # berkas FigCraft + skrip pembangunnya
+presentasi/                   # presentasi PowerPoint proyek
+dokumen/                      # dokumen proyek (PDF) + skrip pembangunnya
 ```
 
 Struktur lengkap yang dituju (per fitur) ada di [RANCANGAN.md Lampiran B](RANCANGAN.md#lampiran-b--struktur-folder).
+
+Desain antarmuka dibangun dari skrip Python di [`desain/skrip/`](desain/README.md),
+bukan digambar tangan, sehingga bisa dibangun ulang dan diaudit. Presentasi
+proyeknya ada di [`presentasi/`](presentasi/README.md). Dokumen proyek — ringkasan,
+kemitraan pilot, model bisnis, dan diagram alur sistem — ada di
+[`dokumen/`](dokumen/README.md) sebagai PDF 12 halaman yang juga dibangun dari skrip.
 
 ---
 
