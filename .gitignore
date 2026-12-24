@@ -83,3 +83,7 @@ linux/flutter/ephemeral/
 # Konfigurasi rahasia
 dart_define.json
 *.dart_define.json
+
+# Skrip Python (desain, dokumen, presentasi)
+__pycache__/
+*.py[cod]

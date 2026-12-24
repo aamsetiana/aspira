@@ -11,3 +11,12 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+## desain
+
+Desain UI ada di `desain/aspira-ui.figcraft`, dibuat lewat FigCraft MCP headless (skill `.agents/skills/figcraft`).
+
+- Ubah lewat skrip di `desain/skrip/`, lalu jalankan `python3 desain/skrip/build.py`. Jangan mengedit `.figcraft` langsung untuk perubahan yang harus bertahan — build berikutnya menimpanya.
+- Sumber kebenaran rancangan tetap `RANCANGAN.md` §7. Aturan: warna status selalu berlabel teks, satu warna utama, area sentuh ≥ 48×48 dp, tiap layar punya versi compact dan expanded.
+- Sebelum selesai: `python3 desain/skrip/audit.py --ketat` (tidak boleh ada temuan `high` di mode Cerah maupun Gelap), render ulang PNG, lalu lihat gambarnya.
+

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "figcraft": {
+      "command": "bash",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/desain/skrip/mcp.sh"]
+    }
+  }
+}
