@@ -16,9 +16,11 @@ import 'core/supabase.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Gagal cepat dan jelas bila konfigurasi belum diisi, daripada error
-  // membingungkan di tengah alur login.
-  await initSupabase();
+  // Mode demo lokal (--dart-define=ASPIRA_DEMO_MODE=true) memakai repository
+  // in-memory sehingga tim bisa membangun UI tanpa proyek Supabase live.
+  if (!kDemoMode) {
+    await initSupabase();
+  }
 
   runApp(const ProviderScope(child: AspiraApp()));
 }

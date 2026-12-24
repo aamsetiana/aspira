@@ -8,7 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'breakpoints.dart';
+import '../features/auth/data/auth_repository.dart';
+import '../shared/models/enums.dart';
+import '../shared/models/profile.dart';
+import '../shared/providers/theme_provider.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -26,11 +29,17 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
   @override
   void initState() {
     super.initState();
-    // TODO(minggu-2): ganti dengan aliran sesi Supabase
-    //   supabase.auth.onAuthStateChange + pembacaan profiles.peran.
-    // Untuk sekarang: belum masuk, tidak memblokir navigasi.
-    _authState = ValueNotifier(const AuthState(loading: false));
+    final initial = ref.read(authRepositoryProvider).currentProfile;
+    _authState = ValueNotifier(_toAuthState(initial));
     _router = buildRouter(_authState);
+  }
+
+  AuthState _toAuthState(Profile? profile) {
+    return AuthState(
+      userId: profile?.id,
+      isAdmin: profile?.peran == UserRole.admin,
+      loading: false,
+    );
   }
 
   @override
@@ -42,23 +51,20 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Profile?>>(authProfileStreamProvider, (_, next) {
+      if (next.hasValue) {
+        _authState.value = _toAuthState(next.value);
+      }
+    });
+
+    final themeMode = ref.watch(themeModeProvider);
     return MaterialApp.router(
       title: 'Lapor Warga dan Aspirasi',
       debugShowCheckedModeBanner: false,
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       routerConfig: _router,
-      builder: (context, child) {
-        // Kunci lebar baca agar teks tidak melebar di layar sangat lebar,
-        // tetapi tetap memakai lebar penuh untuk tabel admin.
-        return ResponsiveBuilder(
-          builder: (context, size) {
-            if (size.isExpanded) return child ?? const SizedBox.shrink();
-            return child ?? const SizedBox.shrink();
-          },
-        );
-      },
     );
   }
 }

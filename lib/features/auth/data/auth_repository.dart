@@ -1,0 +1,158 @@
+// ============================================================================
+// ASPIRA — Kontrak Autentikasi & Stub Demo In-Memory
+// ----------------------------------------------------------------------------
+// Pemilik implementasi Supabase live: @aamsetiana (Issue #2)
+// UI hanya boleh memakai provider ini — dilarang impor supabase_flutter.
+// ============================================================================
+
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/errors.dart';
+import '../../../core/result.dart';
+import '../../../shared/models/models.dart';
+
+abstract interface class AuthRepository {
+  Profile? get currentProfile;
+
+  /// Stream perubahan sesi/profil pengguna (null bila belum masuk).
+  Stream<Profile?> watchAuthProfile();
+
+  Future<Result<Profile>> signIn({
+    required String email,
+    required String password,
+  });
+
+  Future<Result<Profile>> signUp({
+    required String nama,
+    required String email,
+    required String password,
+  });
+
+  Future<Result<void>> resetPassword({required String email});
+
+  Future<Result<void>> signOut();
+}
+
+/// Implementasi in-memory agar seluruh anggota tim bisa menjalankan & menguji
+/// UI Warga maupun Admin secara paralel tanpa menunggu setup Supabase live.
+class InMemoryAuthRepository implements AuthRepository {
+  InMemoryAuthRepository({Profile? initialProfile})
+      : _current = initialProfile {
+    _controller = StreamController<Profile?>.broadcast(
+      onListen: () => _controller.add(_current),
+    );
+  }
+
+  static final demoWarga = Profile(
+    id: 'demo-warga-1',
+    nama: 'Sari Wulandari',
+    peran: UserRole.warga,
+    dibuatPada: DateTime(2026, 5, 1),
+    email: 'sari.wulandari@desa.id',
+  );
+
+  static final demoAdmin = Profile(
+    id: 'demo-admin-1',
+    nama: 'Admin Desa Cantilan',
+    peran: UserRole.admin,
+    dibuatPada: DateTime(2026, 4, 15),
+    email: 'admin@desa.id',
+  );
+
+  late final StreamController<Profile?> _controller;
+  Profile? _current;
+
+  @override
+  Profile? get currentProfile => _current;
+
+  @override
+  Stream<Profile?> watchAuthProfile() async* {
+    yield _current;
+    yield* _controller.stream;
+  }
+
+  @override
+  Future<Result<Profile>> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty || password.isEmpty) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Email dan kata sandi wajib diisi.',
+        ),
+      );
+    }
+
+    _current = normalized.contains('admin') ? demoAdmin : demoWarga.copyWith(email: normalized);
+    _controller.add(_current);
+    return Success(_current!);
+  }
+
+  @override
+  Future<Result<Profile>> signUp({
+    required String nama,
+    required String email,
+    required String password,
+  }) async {
+    final cleanName = nama.trim();
+    if (cleanName.length < 2) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Nama minimal terdiri dari 2 karakter.',
+        ),
+      );
+    }
+    _current = Profile(
+      id: 'demo-warga-baru',
+      nama: cleanName,
+      peran: UserRole.warga, // Peran selalu warga (RANCANGAN §4, §10.2)
+      dibuatPada: DateTime.now(),
+      email: email.trim().toLowerCase(),
+    );
+    _controller.add(_current);
+    return Success(_current!);
+  }
+
+  @override
+  Future<Result<void>> resetPassword({required String email}) async {
+    if (email.trim().isEmpty) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Masukkan email yang terdaftar terlebih dahulu.',
+        ),
+      );
+    }
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<void>> signOut() async {
+    _current = null;
+    _controller.add(null);
+    return const Success(null);
+  }
+
+  void dispose() => _controller.close();
+}
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final repo = InMemoryAuthRepository();
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
+final authProfileStreamProvider = StreamProvider<Profile?>((ref) {
+  return ref.watch(authRepositoryProvider).watchAuthProfile();
+});
+
+final currentProfileProvider = Provider<Profile?>((ref) {
+  return ref.watch(authProfileStreamProvider).value ??
+      ref.watch(authRepositoryProvider).currentProfile;
+});
