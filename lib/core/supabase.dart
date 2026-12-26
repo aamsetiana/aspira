@@ -8,7 +8,10 @@
 // SERVICE ROLE KEY tidak boleh pernah muncul di aplikasi.
 // ============================================================================
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'secure_session_storage.dart';
 
 /// URL proyek Supabase. Isi lewat:
 ///   flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
@@ -48,5 +51,8 @@ Future<void> initSupabase() async {
   await Supabase.initialize(
     url: _supabaseUrl,
     publishableKey: _supabasePublishableKey,
+    authOptions: FlutterAuthClientOptions(
+      localStorage: kIsWeb ? null : const SecureSessionStorage(),
+    ),
   );
 }

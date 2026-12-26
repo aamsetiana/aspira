@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/supabase.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../shared/models/enums.dart';
 import '../shared/models/profile.dart';
@@ -29,8 +30,13 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
   @override
   void initState() {
     super.initState();
+    final waitForRemoteSession = !kDemoMode && isSupabaseConfigured;
     final initial = ref.read(authRepositoryProvider).currentProfile;
-    _authState = ValueNotifier(_toAuthState(initial));
+    _authState = ValueNotifier(
+      waitForRemoteSession
+          ? const AuthState(loading: true)
+          : _toAuthState(initial),
+    );
     _router = buildRouter(_authState);
   }
 
@@ -54,6 +60,8 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
     ref.listen<AsyncValue<Profile?>>(authProfileStreamProvider, (_, next) {
       if (next.hasValue) {
         _authState.value = _toAuthState(next.value);
+      } else if (next.hasError) {
+        _authState.value = const AuthState(loading: false);
       }
     });
 

@@ -19,6 +19,7 @@ import '../features/admin/presentation/pengaturan_admin_page.dart';
 import '../features/aspirations/presentation/aspirasi_page.dart';
 import '../features/auth/presentation/daftar_page.dart';
 import '../features/auth/presentation/masuk_page.dart';
+import '../features/auth/presentation/pembuka_page.dart';
 import '../features/auth/presentation/profil_page.dart';
 import '../features/reports/presentation/beranda_page.dart';
 import '../features/reports/presentation/detail_laporan_page.dart';
@@ -29,6 +30,7 @@ import '../shared/widgets/app_shell.dart';
 
 /// Rute aplikasi. Dikumpulkan di satu tempat agar mudah diaudit.
 abstract final class Routes {
+  static const pembuka = '/pembuka';
   static const masuk = '/masuk';
   static const daftar = '/daftar';
   static const beranda = '/beranda';
@@ -72,16 +74,20 @@ GoRouter buildRouter(
       final loc = state.matchedLocation;
       final isAuthRoute = loc == Routes.masuk || loc == Routes.daftar;
 
-      // Selama sesi masih dimuat, jangan memutuskan apa pun: mencegah
-      // "kedipan" ke halaman masuk bagi pengguna yang sebenarnya sudah login.
-      if (auth.loading) return null;
+      // Selama sesi masih dimuat, tampilkan layar Pembuka agar tidak berkedip
+      // ke halaman masuk bagi pengguna yang sebenarnya sudah login.
+      if (auth.loading) {
+        return loc == Routes.pembuka ? null : Routes.pembuka;
+      }
 
       if (!auth.isSignedIn) {
         return isAuthRoute ? null : Routes.masuk;
       }
 
-      // Sudah masuk tetapi membuka halaman masuk/daftar → arahkan sesuai peran.
-      if (isAuthRoute) return auth.isAdmin ? Routes.admin : Routes.beranda;
+      // Sudah masuk tetapi membuka halaman masuk/daftar/pembuka → arahkan sesuai peran.
+      if (isAuthRoute || loc == Routes.pembuka) {
+        return auth.isAdmin ? Routes.admin : Routes.beranda;
+      }
 
       // Warga yang membuka /admin/* → tolak di lapisan UI.
       // (Database tetap menolak lewat RLS walaupun ini dilewati.)
@@ -90,6 +96,10 @@ GoRouter buildRouter(
       return null;
     },
     routes: [
+      GoRoute(
+        path: Routes.pembuka,
+        builder: (context, state) => const PembukaPage(),
+      ),
       GoRoute(
         path: Routes.masuk,
         builder: (context, state) => const MasukPage(),
