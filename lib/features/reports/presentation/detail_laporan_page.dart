@@ -1,67 +1,757 @@
 // ============================================================================
 // ASPIRA — Detail Laporan & Garis Waktu (Pemilik: @BadotBae, Issue #7)
+// ----------------------------------------------------------------------------
+// Adaptif compact (< 600 px) & expanded (>= 600 px), dilengkapi hero visual
+// foto dengan bilah kaca, baris pelapor, lokasi, progres penanganan, dan CTA.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/models/enums.dart';
+import '../../../app/breakpoints.dart';
+import '../../../app/router.dart';
+import '../../../app/theme.dart';
+import '../../../shared/models/models.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../auth/data/auth_repository.dart';
 import '../data/report_repository.dart';
+import 'widgets/warga_glass_ui.dart';
 
-class DetailLaporanPage extends ConsumerWidget {
+class DetailLaporanPage extends ConsumerStatefulWidget {
   const DetailLaporanPage({required this.reportId, super.key});
 
   final String reportId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailAsync = ref.watch(reportDetailProvider(reportId));
+  ConsumerState<DetailLaporanPage> createState() => _DetailLaporanPageState();
+}
+
+class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
+  bool _toggling = false;
+
+  Future<void> _onToggleSupport(Report report) async {
+    if (_toggling) return;
+    final profile = ref.read(currentProfileProvider);
+    final wargaId = profile?.id ?? 'demo-warga-1';
+    setState(() => _toggling = true);
+    final result = await ref
+        .read(reportRepositoryProvider)
+        .toggleSupport(reportId: report.id, wargaId: wargaId);
+    if (!mounted) return;
+    setState(() => _toggling = false);
+
+    result.when(
+      success: (updated) {
+        ref.invalidate(reportDetailProvider(widget.reportId));
+        ref.invalidate(reportsListProvider);
+        ref.invalidate(myReportsProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              updated.didukungOlehSaya
+                  ? 'Laporan didukung (${updated.jumlahDukungan} dukungan).'
+                  : 'Dukungan dibatalkan (${updated.jumlahDukungan} dukungan).',
+            ),
+          ),
+        );
+      },
+      failure: (err) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err.message)));
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(reportDetailProvider(widget.reportId));
+    final p = WargaPalette.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail Laporan')),
-      body: detailAsync.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorRetryView(
-          message: 'Gagal memuat detail laporan: $e',
-          onRetry: () => ref.invalidate(reportDetailProvider(reportId)),
+      backgroundColor: p.background,
+      body: WargaAmbientBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: detailAsync.when(
+            loading: () => const LoadingView(),
+            error: (e, _) => ErrorRetryView(
+              message: 'Gagal memuat detail laporan: $e',
+              onRetry: () =>
+                  ref.invalidate(reportDetailProvider(widget.reportId)),
+            ),
+            data: (report) => ResponsiveBuilder(
+              builder: (context, size) {
+                if (size.useWideLayout) {
+                  return _ExpandedDetail(
+                    report: report,
+                    toggling: _toggling,
+                    onToggleSupport: () => _onToggleSupport(report),
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(0, 0, 0, 20),
+                        children: [
+                          _HeroReportHeader(
+                            report: report,
+                            toggling: _toggling,
+                            onToggleSupport: () => _onToggleSupport(report),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  report.kategori.label,
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  report.deskripsi,
+                                  style: TextStyle(
+                                    color: p.textMuted,
+                                    fontSize: 14,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _ReporterMetaRow(report: report),
+                                const SizedBox(height: 12),
+                                _LocationPillCard(report: report),
+                                const SizedBox(height: 20),
+                                _TimelineSection(entries: report.riwayatStatus),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                        child: _SupportPillCard(
+                          report: report,
+                          toggling: _toggling,
+                          onPressed: () => _onToggleSupport(report),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
-        data: (report) => ListView(
-          padding: const EdgeInsets.all(16),
+      ),
+    );
+  }
+}
+
+class _ExpandedDetail extends StatelessWidget {
+  const _ExpandedDetail({
+    required this.report,
+    required this.toggling,
+    required this.onToggleSupport,
+  });
+
+  final Report report;
+  final bool toggling;
+  final VoidCallback onToggleSupport;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                StatusBadge(status: report.status),
-                const SizedBox(width: 8),
-                Text(report.kode ?? report.id),
-              ],
+            WargaGlassIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Kembali',
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(Routes.beranda);
+                }
+              },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(width: 12),
             Text(
-              report.kategori.label,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(report.deskripsi),
-            const SizedBox(height: 16),
-            const Text(
-              'Riwayat Status',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            for (final entry in report.riwayatStatus)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: StatusBadge(status: entry.status),
-                subtitle: Text(entry.catatan ?? 'Diperbarui oleh sistem'),
+              'Detail laporan',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
               ),
-            const SizedBox(height: 12),
-            const Text(
-              'Kerangka halaman Detail Laporan (Issue #7 — @BadotBae).',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12),
+            ),
+            const Spacer(),
+            StatusBadge(status: report.status),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 5,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: _HeroReportHeader(
+                  report: report,
+                  toggling: toggling,
+                  onToggleSupport: onToggleSupport,
+                  height: 310,
+                  showBackButton: false,
+                ),
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    report.kategori.label,
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    report.deskripsi,
+                    style: TextStyle(
+                      color: p.textMuted,
+                      fontSize: 14,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _ReporterMetaRow(report: report),
+                  const SizedBox(height: 12),
+                  _LocationPillCard(report: report),
+                  const SizedBox(height: 18),
+                  _TimelineSection(entries: report.riwayatStatus),
+                  const SizedBox(height: 18),
+                  _SupportPillCard(
+                    report: report,
+                    toggling: toggling,
+                    onPressed: onToggleSupport,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _HeroReportHeader extends StatelessWidget {
+  const _HeroReportHeader({
+    required this.report,
+    required this.toggling,
+    required this.onToggleSupport,
+    this.height = 256,
+    this.showBackButton = true,
+  });
+
+  final Report report;
+  final bool toggling;
+  final VoidCallback onToggleSupport;
+  final double height;
+  final bool showBackButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(categoryPhotoAsset(report.kategori), fit: BoxFit.cover),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x440C0B10),
+                    Color(0x220C0B10),
+                    Color(0xAA0C0B10),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      if (showBackButton)
+                        Material(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          shape: CircleBorder(
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go(Routes.beranda);
+                              }
+                            },
+                            child: const SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Material(
+                        color: report.didukungOlehSaya
+                            ? p.accent
+                            : Colors.black.withValues(alpha: 0.42),
+                        shape: CircleBorder(
+                          side: report.didukungOlehSaya
+                              ? BorderSide.none
+                              : BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                ),
+                        ),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: toggling ? null : onToggleSupport,
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Icon(
+                              report.didukungOlehSaya
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: report.didukungOlehSaya
+                                  ? p.onAccent
+                                  : Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.48),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        StatusBadge(status: report.status),
+                        const Spacer(),
+                        Text(
+                          '${report.kode ?? report.id}'
+                          '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReporterMetaRow extends StatelessWidget {
+  const _ReporterMetaRow({required this.report});
+
+  final Report report;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final reporter = report.pelaporDisamarkan ?? 'Warga';
+    return Row(
+      children: [
+        WargaInitialsAvatar(name: reporter, size: 42),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pelapor',
+                style: TextStyle(color: p.textMuted, fontSize: 12),
+              ),
+              Text(
+                reporter,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          '${report.jumlahDukungan}',
+          style: TextStyle(
+            color: p.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Icon(Icons.star_outline_rounded, color: p.gold, size: 20),
+      ],
+    );
+  }
+}
+
+class _LocationPillCard extends StatelessWidget {
+  const _LocationPillCard({required this.report});
+
+  final Report report;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    return WargaGlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      borderRadius: 18,
+      onTap: () => context.go(Routes.peta),
+      child: Row(
+        children: [
+          Icon(Icons.location_on_outlined, color: p.textMuted, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              report.alamat ??
+                  '${report.latitude.toStringAsFixed(4)}, '
+                      '${report.longitude.toStringAsFixed(4)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: p.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineSection extends StatelessWidget {
+  const _TimelineSection({required this.entries});
+
+  final List<StatusHistoryEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Progres penanganan',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${entries.length} tahap',
+              style: TextStyle(color: p.textMuted, fontSize: 13),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (entries.isEmpty)
+          Text(
+            'Belum ada riwayat perubahan status.',
+            style: TextStyle(color: p.textMuted),
+          )
+        else
+          for (var i = 0; i < entries.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _TimelineCard(
+                entry: entries[i],
+                isLatest: i == entries.length - 1,
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _TimelineCard extends StatelessWidget {
+  const _TimelineCard({required this.entry, required this.isLatest});
+
+  final StatusHistoryEntry entry;
+  final bool isLatest;
+
+  String _stepTitle(ReportStatus status) => switch (status) {
+    ReportStatus.menunggu => 'Laporan diterima',
+    ReportStatus.diverifikasi => 'Diverifikasi petugas',
+    ReportStatus.diproses => 'Sedang diperbaiki',
+    ReportStatus.selesai => 'Selesai ditangani',
+    ReportStatus.ditolak => 'Laporan ditolak',
+  };
+
+  IconData _stepIcon(ReportStatus status) => switch (status) {
+    ReportStatus.menunggu => Icons.check_rounded,
+    ReportStatus.diverifikasi => Icons.verified_user_outlined,
+    ReportStatus.diproses => Icons.lightbulb_outline_rounded,
+    ReportStatus.selesai => Icons.task_alt_rounded,
+    ReportStatus.ditolak => Icons.close_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final statusColor = StatusColors.forStatus(entry.status);
+    final displayStatusColor = p.isDark
+        ? Color.lerp(statusColor, Colors.white, 0.35)!
+        : statusColor;
+
+    return WargaGlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      borderRadius: 22,
+      roseTint: isLatest,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: isLatest
+                  ? p.glassStrong
+                  : Colors.white.withValues(alpha: p.isDark ? 0.92 : 0.96),
+              shape: BoxShape.circle,
+              border: isLatest ? Border.all(color: p.glassBorder) : null,
+            ),
+            child: Icon(
+              _stepIcon(entry.status),
+              size: 22,
+              color: isLatest ? p.textPrimary : const Color(0xFF1A1420),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _stepTitle(entry.status),
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  formatShortDateTimeId(entry.dibuatPada),
+                  style: TextStyle(color: p.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            entry.status.label,
+            style: TextStyle(
+              color: displayStatusColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right_rounded, color: p.textMuted, size: 18),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupportPillCard extends StatelessWidget {
+  const _SupportPillCard({
+    required this.report,
+    required this.toggling,
+    required this.onPressed,
+  });
+
+  final Report report;
+  final bool toggling;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final supported = report.didukungOlehSaya;
+
+    if (!supported) {
+      return Material(
+        color: p.accent,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: toggling ? null : onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: p.onAccent.withValues(alpha: 0.78),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.favorite_border_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dukung laporan ini',
+                        style: TextStyle(
+                          color: p.onAccent,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${report.jumlahDukungan} warga mendukung',
+                        style: TextStyle(
+                          color: p.onAccent.withValues(alpha: 0.75),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: p.onAccent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return WargaGlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      borderRadius: 999,
+      roseTint: true,
+      onTap: toggling ? null : onPressed,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: p.glassStrong,
+              shape: BoxShape.circle,
+              border: Border.all(color: p.glassBorder),
+            ),
+            child: Icon(Icons.check_rounded, color: p.textPrimary, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Laporan didukung',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${report.jumlahDukungan} warga mendukung',
+                  style: TextStyle(color: p.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+            child: Icon(Icons.check_rounded, color: p.onAccent, size: 22),
+          ),
+        ],
       ),
     );
   }

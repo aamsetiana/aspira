@@ -119,6 +119,17 @@ class AppShell extends StatelessWidget {
     return ResponsiveBuilder(
       builder: (context, size) {
         if (size.isCompact) {
+          if (!isAdmin) {
+            final hideDock = currentLocation.startsWith('/laporan/');
+            return Scaffold(
+              extendBody: !hideDock,
+              body: child,
+              bottomNavigationBar: hideDock
+                  ? null
+                  : _WargaGlassDock(items: items, selectedIndex: selectedIndex),
+            );
+          }
+
           return Scaffold(
             body: child,
             bottomNavigationBar: NavigationBar(
@@ -199,7 +210,9 @@ class AppShell extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                isAdmin ? 'Panel Admin Desa' : 'Lapor Warga & Aspirasi',
+                                isAdmin
+                                    ? 'Panel Admin Desa'
+                                    : 'Lapor Warga & Aspirasi',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: scheme.onSurfaceVariant,
@@ -250,6 +263,136 @@ class AppShell extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _WargaGlassDock extends StatelessWidget {
+  const _WargaGlassDock({required this.items, required this.selectedIndex});
+
+  final List<_NavItem> items;
+  final int selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dockBg = isDark ? const Color(0xCC1B1722) : const Color(0xE8FFFFFF);
+    final dockBorder = isDark
+        ? const Color(0x2EFFFFFF)
+        : const Color(0x222D1D33);
+    final activeBg = isDark ? const Color(0x24FFFFFF) : const Color(0xFFEADCEB);
+    final activeFg = isDark ? Colors.white : const Color(0xFF28182C);
+    final inactiveFg = isDark
+        ? const Color(0x99E4DCE6)
+        : const Color(0xFF6B5E72);
+    final plusBg = isDark ? const Color(0xFFE4C7E3) : const Color(0xFF5B3A63);
+    final plusFg = isDark ? const Color(0xFF1E1422) : Colors.white;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: dockBg,
+            borderRadius: BorderRadius.circular(34),
+            border: Border.all(color: dockBorder),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                if (items[i].route == Routes.lapor)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Tooltip(
+                      message: 'Buat laporan baru',
+                      child: Material(
+                        color: plusBg,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => context.go(items[i].route),
+                          child: SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 28,
+                              color: plusFg,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(26),
+                        onTap: () => context.go(items[i].route),
+                        child: Container(
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: i == selectedIndex
+                                ? activeBg
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(26),
+                            border: i == selectedIndex
+                                ? Border.all(
+                                    color: isDark
+                                        ? const Color(0x26FFFFFF)
+                                        : const Color(0x245B3A63),
+                                  )
+                                : null,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                i == selectedIndex
+                                    ? items[i].selectedIcon
+                                    : items[i].icon,
+                                size: 22,
+                                color: i == selectedIndex
+                                    ? activeFg
+                                    : inactiveFg,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                items[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: i == selectedIndex
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: i == selectedIndex
+                                      ? activeFg
+                                      : inactiveFg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
