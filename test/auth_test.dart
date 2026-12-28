@@ -1,0 +1,217 @@
+// ============================================================================
+// ASPIRA — Uji Autentikasi, Validator, Layar Pembuka/Masuk/Daftar & Redirect
+// ============================================================================
+
+import 'package:aspira/app/app.dart';
+import 'package:aspira/app/router.dart';
+import 'package:aspira/app/theme.dart';
+import 'package:aspira/features/auth/data/auth_repository.dart';
+import 'package:aspira/features/auth/presentation/auth_validators.dart';
+import 'package:aspira/shared/models/enums.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  group('AuthValidators', () {
+    test('validateNama menolak kosong, 1 huruf, dan > 80 huruf', () {
+      expect(AuthValidators.validateNama(''), isNotNull);
+      expect(AuthValidators.validateNama('A'), isNotNull);
+      expect(AuthValidators.validateNama('a' * 81), isNotNull);
+      expect(AuthValidators.validateNama('Sari Wulandari'), isNull);
+    });
+
+    test('validateEmail menolak format salah dan menerima email valid', () {
+      expect(AuthValidators.validateEmail(''), isNotNull);
+      expect(AuthValidators.validateEmail('bukan-email'), isNotNull);
+      expect(AuthValidators.validateEmail('a@b'), isNotNull);
+      expect(AuthValidators.validateEmail('sari@desa.id'), isNull);
+    });
+
+    test('validatePassword & validateConfirmPassword', () {
+      expect(AuthValidators.validatePassword(''), isNotNull);
+      expect(AuthValidators.validatePassword('1234567'), isNotNull);
+      expect(AuthValidators.validatePassword('12345678'), isNull);
+      expect(
+        AuthValidators.validateConfirmPassword('beda1234', '12345678'),
+        isNotNull,
+      );
+      expect(
+        AuthValidators.validateConfirmPassword('12345678', '12345678'),
+        isNull,
+      );
+    });
+  });
+
+  group('InMemoryAuthRepository', () {
+    test('signUp validasi nama/email/sandi dan selalu peran warga', () async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      final badPass = await repo.signUp(
+        nama: 'Budi',
+        email: 'budi@desa.id',
+        password: '123',
+      );
+      expect(badPass.isFailure, isTrue);
+
+      final ok = await repo.signUp(
+        nama: 'Budi Santoso',
+        email: 'budi@desa.id',
+        password: 'password123',
+      );
+      expect(ok.isSuccess, isTrue);
+      expect(ok.dataOrNull?.peran, UserRole.warga);
+    });
+
+    test('resetPassword menolak email kosong dan sukses untuk email valid', () async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      expect((await repo.resetPassword(email: '')).isFailure, isTrue);
+      expect((await repo.resetPassword(email: 'sari@desa.id')).isSuccess, isTrue);
+    });
+  });
+
+  group('Pembuka & Transisi Sesi tanpa kedipan', () {
+    testWidgets('loading menampilkan Pembuka lalu langsung ke Dasbor Admin', (tester) async {
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      addTearDown(authRepo.dispose);
+
+      final authState = ValueNotifier(const AuthState(loading: true));
+      addTearDown(authState.dispose);
+      final router = buildRouter(authState);
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+          child: MaterialApp.router(
+            theme: buildLightTheme(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Lapor Warga dan Aspirasi'), findsOneWidget);
+      expect(find.text('Masuk Demo sebagai Warga'), findsNothing);
+
+      authState.value = const AuthState(
+        userId: 'demo-admin-1',
+        isAdmin: true,
+        loading: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dasbor Admin'), findsOneWidget);
+    });
+  });
+
+  group('Alur Masuk & Daftar', () {
+    testWidgets('MasukPage validasi form, toggle sandi, dan masuk sebagai Warga', (tester) async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(repo)],
+          child: const AspiraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Validasi saat kosong
+      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Email wajib diisi.'), findsOneWidget);
+      expect(find.text('Kata sandi wajib diisi.'), findsOneWidget);
+
+      // Toggle visibilitas kata sandi
+      expect(find.byTooltip('Tampilkan kata sandi'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tampilkan kata sandi'));
+      await tester.pump();
+      expect(find.byTooltip('Sembunyikan kata sandi'), findsOneWidget);
+
+      // Masuk sebagai warga
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'sari.wulandari@desa.id');
+      await tester.enterText(fields.at(1), 'rahasia123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+    });
+
+    testWidgets('MasukPage dialog lupa kata sandi menampilkan konfirmasi', (tester) async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(repo)],
+          child: const AspiraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lupa kata sandi?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kirim Tautan'), findsOneWidget);
+
+      final dialogField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(dialogField, 'sari@desa.id');
+      await tester.tap(find.text('Kirim Tautan'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tautan pemulihan telah dikirim ke sari@desa.id.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('DaftarPage validasi lalu daftar akun baru sebagai Warga', (tester) async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(repo)],
+          child: const AspiraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Belum punya akun? Daftar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Buat akun warga baru'), findsOneWidget);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'A');
+      await tester.enterText(fields.at(1), 'bukan-email');
+      await tester.enterText(fields.at(2), '1234');
+      await tester.enterText(fields.at(3), '5678');
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Buat Akun'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Buat Akun'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nama minimal terdiri dari 2 karakter.'), findsOneWidget);
+      expect(find.text('Format email belum valid.'), findsOneWidget);
+      expect(find.text('Kata sandi minimal 8 karakter.'), findsOneWidget);
+      expect(find.text('Konfirmasi kata sandi tidak sama.'), findsOneWidget);
+
+      await tester.enterText(fields.at(0), 'Budi Santoso');
+      await tester.enterText(fields.at(1), 'budi@desa.id');
+      await tester.enterText(fields.at(2), 'password123');
+      await tester.enterText(fields.at(3), 'password123');
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Buat Akun'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Buat Akun'));
+      await tester.pumpAndSettle();
+
+      expect(repo.currentProfile?.peran, UserRole.warga);
+      expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+    });
+  });
+}
