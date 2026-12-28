@@ -11,7 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors.dart';
 import '../../../core/result.dart';
+import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
+import 'supabase_auth_repository.dart';
 
 abstract interface class AuthRepository {
   Profile? get currentProfile;
@@ -100,6 +102,7 @@ class InMemoryAuthRepository implements AuthRepository {
     required String password,
   }) async {
     final cleanName = nama.trim();
+    final cleanEmail = email.trim().toLowerCase();
     if (cleanName.length < 2) {
       return const Failure(
         AppError(
@@ -108,12 +111,28 @@ class InMemoryAuthRepository implements AuthRepository {
         ),
       );
     }
+    if (!cleanEmail.contains('@') || !cleanEmail.contains('.')) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Format email belum valid.',
+        ),
+      );
+    }
+    if (password.length < 8) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Kata sandi minimal 8 karakter.',
+        ),
+      );
+    }
     _current = Profile(
       id: 'demo-warga-baru',
       nama: cleanName,
       peran: UserRole.warga, // Peran selalu warga (RANCANGAN §4, §10.2)
       dibuatPada: DateTime.now(),
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
     );
     _controller.add(_current);
     return Success(_current!);
@@ -143,7 +162,12 @@ class InMemoryAuthRepository implements AuthRepository {
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  final repo = InMemoryAuthRepository();
+  if (kDemoMode || !isSupabaseConfigured) {
+    final repo = InMemoryAuthRepository();
+    ref.onDispose(repo.dispose);
+    return repo;
+  }
+  final repo = SupabaseAuthRepository(supabase);
   ref.onDispose(repo.dispose);
   return repo;
 });
