@@ -1,8 +1,8 @@
 // ============================================================================
 // ASPIRA — Detail Laporan & Garis Waktu (Pemilik: @BadotBae, Issue #7)
 // ----------------------------------------------------------------------------
-// Adaptif compact (< 600 px) & expanded (>= 600 px), dilengkapi hero visual
-// foto dengan bilah kaca, baris pelapor, lokasi, progres penanganan, dan CTA.
+// Adaptif compact (< 600 px), medium (600–839 px) & expanded (>= 840 px),
+// dilengkapi hero visual foto, foto hasil penanganan, garis waktu, dan CTA.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +82,7 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
             ),
             data: (report) => ResponsiveBuilder(
               builder: (context, size) {
-                if (size.useWideLayout) {
+                if (size.isExpanded) {
                   return _ExpandedDetail(
                     report: report,
                     toggling: _toggling,
@@ -127,6 +127,7 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
                                 _ReporterMetaRow(report: report),
                                 const SizedBox(height: 12),
                                 _LocationPillCard(report: report),
+                                _PhotoGallerySection(report: report),
                                 const SizedBox(height: 20),
                                 _TimelineSection(entries: report.riwayatStatus),
                               ],
@@ -188,15 +189,19 @@ class _ExpandedDetail extends StatelessWidget {
               },
             ),
             const SizedBox(width: 12),
-            Text(
-              'Detail laporan',
-              style: TextStyle(
-                color: p.textPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Detail laporan',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             StatusBadge(status: report.status),
           ],
         ),
@@ -244,6 +249,7 @@ class _ExpandedDetail extends StatelessWidget {
                   _ReporterMetaRow(report: report),
                   const SizedBox(height: 12),
                   _LocationPillCard(report: report),
+                  _PhotoGallerySection(report: report),
                   const SizedBox(height: 18),
                   _TimelineSection(entries: report.riwayatStatus),
                   const SizedBox(height: 18),
@@ -287,7 +293,7 @@ class _HeroReportHeader extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(categoryPhotoAsset(report.kategori), fit: BoxFit.cover),
+            ReportPhotoImage(report: report, fit: BoxFit.cover),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -380,8 +386,8 @@ class _HeroReportHeader extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        StatusBadge(status: report.status),
-                        const Spacer(),
+                        Flexible(child: StatusBadge(status: report.status)),
+                        const SizedBox(width: 8),
                         Text(
                           '${report.kode ?? report.id}'
                           '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
@@ -488,6 +494,90 @@ class _LocationPillCard extends StatelessWidget {
   }
 }
 
+class _PhotoGallerySection extends StatelessWidget {
+  const _PhotoGallerySection({required this.report});
+
+  final Report report;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final hasilFotos =
+        report.fotos.where((f) => f.jenis == PhotoKind.hasil).toList();
+    final buktiFotos =
+        report.fotos.where((f) => f.jenis == PhotoKind.bukti).toList();
+    final showBukti = buktiFotos.length > 1;
+
+    if (hasilFotos.isEmpty && !showBukti) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasilFotos.isNotEmpty) ...[
+            Text(
+              'Foto hasil penanganan',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final photo in hasilFotos)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: ReportPhotoImage(
+                      report: report,
+                      photo: photo,
+                      width: 148,
+                      height: 108,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (showBukti) ...[
+            if (hasilFotos.isNotEmpty) const SizedBox(height: 16),
+            Text(
+              'Foto bukti (${buktiFotos.length})',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final photo in buktiFotos)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ReportPhotoImage(
+                      report: report,
+                      photo: photo,
+                      width: 112,
+                      height: 84,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _TimelineSection extends StatelessWidget {
   const _TimelineSection({required this.entries});
 
@@ -501,15 +591,19 @@ class _TimelineSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              'Progres penanganan',
-              style: TextStyle(
-                color: p.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Progres penanganan',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Text(
               '${entries.length} tahap',
               style: TextStyle(color: p.textMuted, fontSize: 13),

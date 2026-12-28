@@ -6,6 +6,7 @@
 // Tidak mengimpor supabase_flutter dan menjaga area sentuh >= 48 dp.
 // ============================================================================
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -205,31 +206,24 @@ class WargaGlassCard extends StatelessWidget {
             ? p.glassStrong
             : p.glass;
     final radius = BorderRadius.circular(borderRadius);
-
-    final content = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: radius,
-        border: Border.all(
-          color: roseTint
-              ? p.accent.withValues(alpha: p.isDark ? 0.34 : 0.28)
-              : p.glassBorder,
-        ),
-      ),
-      child: child,
+    final side = BorderSide(
+      color: roseTint
+          ? p.accent.withValues(alpha: p.isDark ? 0.34 : 0.28)
+          : p.glassBorder,
     );
-
-    if (onTap == null) return content;
+    final body = Padding(padding: padding, child: child);
 
     return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: content,
-      ),
+      color: fill,
+      shape: RoundedRectangleBorder(borderRadius: radius, side: side),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? body
+          : InkWell(
+              onTap: onTap,
+              borderRadius: radius,
+              child: body,
+            ),
     );
   }
 }
@@ -343,10 +337,75 @@ IconData categoryIcon(ReportCategory category) => switch (category) {
 };
 
 String categoryPhotoAsset(ReportCategory category) => switch (category) {
-  ReportCategory.jalanRusak => 'desain/aset/foto-jalan-rusak.jpg',
-  ReportCategory.lampuMati => 'desain/aset/foto-lampu-jalan.jpg',
-  ReportCategory.sampah => 'desain/aset/foto-sampah.jpg',
+  ReportCategory.jalanRusak => 'assets/images/foto-jalan-rusak.jpg',
+  ReportCategory.lampuMati => 'assets/images/foto-lampu-jalan.jpg',
+  ReportCategory.sampah => 'assets/images/foto-sampah.jpg',
 };
+
+/// Menampilkan foto laporan dari URL publik (Supabase Storage) bila tersedia
+/// via [CachedNetworkImage], dengan cadangan aset kategori lokal untuk mode
+/// demo atau saat gagal memuat.
+class ReportPhotoImage extends StatelessWidget {
+  const ReportPhotoImage({
+    required this.report,
+    this.photo,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    super.key,
+  });
+
+  final Report report;
+  final ReportPhoto? photo;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  String? _resolveNetworkUrl() {
+    final direct = photo?.publicUrl?.trim();
+    if (direct != null &&
+        (direct.startsWith('http://') || direct.startsWith('https://'))) {
+      return direct;
+    }
+    if (photo != null) return null;
+    for (final item in report.fotos) {
+      final url = item.publicUrl?.trim();
+      if (item.jenis == PhotoKind.bukti &&
+          url != null &&
+          (url.startsWith('http://') || url.startsWith('https://'))) {
+        return url;
+      }
+    }
+    for (final item in report.fotos) {
+      final url = item.publicUrl?.trim();
+      if (url != null &&
+          (url.startsWith('http://') || url.startsWith('https://'))) {
+        return url;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Image.asset(
+      categoryPhotoAsset(report.kategori),
+      width: width,
+      height: height,
+      fit: fit,
+    );
+    final url = _resolveNetworkUrl();
+    if (url == null) return fallback;
+    return CachedNetworkImage(
+      imageUrl: url,
+      width: width,
+      height: height,
+      fit: fit,
+      placeholder: (_, _) => fallback,
+      errorWidget: (_, _, _) => fallback,
+    );
+  }
+}
 
 List<Color> categoryGradient(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => const [Color(0xFF4F384A), Color(0xFF211722)],
@@ -618,8 +677,8 @@ class _NotifCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              StatusBadge(status: report.status),
-              const Spacer(),
+              Flexible(child: StatusBadge(status: report.status)),
+              const SizedBox(width: 8),
               Text(
                 formatRelativeId(report.diperbaruiPada),
                 style: TextStyle(color: p.textMuted, fontSize: 12),

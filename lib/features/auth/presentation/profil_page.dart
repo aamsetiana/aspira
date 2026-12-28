@@ -109,7 +109,7 @@ class ProfilPage extends ConsumerWidget {
                     fit: StackFit.expand,
                     children: [
                       Image.asset(
-                        'desain/aset/foto-kota.jpg',
+                        'assets/images/foto-kota.jpg',
                         fit: BoxFit.cover,
                       ),
                       const DecoratedBox(

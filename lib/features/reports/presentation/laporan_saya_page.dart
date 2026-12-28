@@ -355,11 +355,10 @@ class _MyReportCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(18),
-            child: Image.asset(
-              categoryPhotoAsset(report.kategori),
+            child: ReportPhotoImage(
+              report: report,
               width: 76,
               height: 76,
-              fit: BoxFit.cover,
             ),
           ),
           const SizedBox(width: 14),
@@ -369,8 +368,8 @@ class _MyReportCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    StatusBadge(status: report.status),
-                    const Spacer(),
+                    Flexible(child: StatusBadge(status: report.status)),
+                    const SizedBox(width: 8),
                     if (report.kode != null)
                       Text(
                         report.kode!,

@@ -1,8 +1,8 @@
 // ============================================================================
 // ASPIRA — Layar Beranda Warga (Pemilik: @BadotBae, Issue #6)
 // ----------------------------------------------------------------------------
-// Adaptif compact (< 600 px) & expanded (>= 600 px), selaras dengan FigCraft
-// `03 · Layar Warga` (Obsidian Plum Glass / Pearl Mauve Glass).
+// Adaptif compact (< 600 px), medium (600–839 px) & expanded (>= 840 px),
+// selaras dengan FigCraft `03 · Layar Warga` (Obsidian Plum / Pearl Mauve Glass).
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,7 +67,7 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
 
               return ResponsiveBuilder(
                 builder: (context, size) {
-                  if (size.useWideLayout) {
+                  if (size.isExpanded) {
                     return _ExpandedBeranda(
                       profile: profile,
                       segment: _segment,
@@ -84,8 +84,10 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                     );
                   }
 
+                  final hPad = size.isMedium ? 32.0 : 16.0;
+                  final bPad = size.isCompact ? 108.0 : 32.0;
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+                    padding: EdgeInsets.fromLTRB(hPad, 12, hPad, bPad),
                     children: [
                       _BerandaHeader(
                         profile: profile,
@@ -101,12 +103,23 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                           onChanged: (s) => setState(() => _segment = s),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
+                      const EmergencyNoticeBanner(),
+                      const SizedBox(height: 14),
                       if (_segment == _BerandaSegment.laporan) ...[
                         if (featured != null) ...[
                           _FeaturedReportCard(report: featured),
                           const SizedBox(height: 18),
                         ],
+                        Text(
+                          'Laporan terbaru di sekitar (${filtered.length})',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         _CategoryFilterBar(
                           allReports: allReports,
                           selected: _selectedCategory,
@@ -126,16 +139,7 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                             const SizedBox(height: 18),
                           ],
                           _MyReportsSummary(myReports: myReports),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Laporan terbaru di sekitar (${filtered.length})',
-                            style: TextStyle(
-                              color: p.textMuted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
                           for (final report
                               in (tail.isNotEmpty
                                   ? tail
@@ -148,8 +152,6 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                               child: _CompactReportCard(report: report),
                             ),
                         ],
-                        const SizedBox(height: 8),
-                        const EmergencyNoticeBanner(),
                       ] else ...[
                         _MyReportsSummary(myReports: myReports),
                         const SizedBox(height: 16),
@@ -163,8 +165,6 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                         ),
                         const SizedBox(height: 10),
                         _RecentProgressFeed(reports: allReports),
-                        const SizedBox(height: 8),
-                        const EmergencyNoticeBanner(),
                       ],
                     ],
                   );
@@ -440,10 +440,7 @@ class _FeaturedReportCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  categoryPhotoAsset(report.kategori),
-                  fit: BoxFit.cover,
-                ),
+                ReportPhotoImage(report: report, fit: BoxFit.cover),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -469,70 +466,79 @@ class _FeaturedReportCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.38),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.22),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.38),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.favorite_border_rounded,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '+${report.jumlahDukungan}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.favorite_border_rounded,
-                                  size: 15,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '+${report.jumlahDukungan}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.94),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: statusColor,
-                                    shape: BoxShape.circle,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.94),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: statusColor,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  report.status.label,
-                                  style: const TextStyle(
-                                    color: Color(0xFF1A1420),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      report.status.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF1A1420),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -572,15 +578,19 @@ class _FeaturedReportCard extends StatelessWidget {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Text(
-                            'Tahap $_stageNumber dari 4',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.78),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                          Expanded(
+                            child: Text(
+                              'Tahap $_stageNumber dari 4',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           const Text(
                             'Lihat detail',
                             style: TextStyle(
@@ -696,11 +706,10 @@ class _NearbyPhotoFeatureCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(22),
-            child: Image.asset(
-              categoryPhotoAsset(report.kategori),
+            child: ReportPhotoImage(
+              report: report,
               width: 128,
               height: 128,
-              fit: BoxFit.cover,
             ),
           ),
           const SizedBox(width: 14),
@@ -737,12 +746,16 @@ class _NearbyPhotoFeatureCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Lihat di peta',
-                          style: TextStyle(
-                            color: p.textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            'Lihat di peta',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 2),
@@ -780,11 +793,10 @@ class _CompactReportCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Image.asset(
-              categoryPhotoAsset(report.kategori),
+            child: ReportPhotoImage(
+              report: report,
               width: 52,
               height: 52,
-              fit: BoxFit.cover,
             ),
           ),
           const SizedBox(width: 12),
@@ -843,15 +855,19 @@ class _MyReportsSummary extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              'Laporan saya',
-              style: TextStyle(
-                color: p.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Laporan saya',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: () => context.go(Routes.laporanSaya),
@@ -1005,11 +1021,10 @@ class _RecentProgressFeed extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(18),
-                    child: Image.asset(
-                      categoryPhotoAsset(pair.$1.kategori),
+                    child: ReportPhotoImage(
+                      report: pair.$1,
                       width: 76,
                       height: 76,
-                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1019,8 +1034,8 @@ class _RecentProgressFeed extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            StatusBadge(status: pair.$2.status),
-                            const Spacer(),
+                            Flexible(child: StatusBadge(status: pair.$2.status)),
+                            const SizedBox(width: 8),
                             if (pair.$1.kode != null)
                               Text(
                                 pair.$1.kode!,

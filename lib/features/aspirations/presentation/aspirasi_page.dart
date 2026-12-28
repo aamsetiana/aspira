@@ -76,9 +76,10 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  AspirationStatusBadge(status: item.status),
-                  const Spacer(),
+                  Flexible(child: AspirationStatusBadge(status: item.status)),
+                  const SizedBox(width: 8),
                   Material(
                     color: p.glass,
                     shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
@@ -360,15 +361,19 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
                     const SizedBox(height: 20),
                     Row(
                       children: [
-                        Text(
-                          'Usulan warga',
-                          style: TextStyle(
-                            color: p.textPrimary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            'Usulan warga',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Text(
                           _tab.label,
                           style: TextStyle(color: p.textMuted, fontSize: 13),
@@ -635,8 +640,8 @@ class _AspirationCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              AspirationStatusBadge(status: item.status),
-              const Spacer(),
+              Flexible(child: AspirationStatusBadge(status: item.status)),
+              const SizedBox(width: 8),
               Text(
                 'Detail',
                 style: TextStyle(
