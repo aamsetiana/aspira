@@ -1,7 +1,7 @@
 // ============================================================================
 // ASPIRA — Kontrak AspirationRepository & Stub Demo In-Memory
 // ----------------------------------------------------------------------------
-// Pemilik implementasi Supabase live: @aamsetiana (Issue #3)
+// Implementasi Supabase live: `supabase_aspiration_repository.dart` (@aamsetiana, Issue #3)
 // Dipakai oleh: Aspirasi Warga (#8) & Kelola Aspirasi Admin (#11).
 // ============================================================================
 
@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors.dart';
 import '../../../core/result.dart';
+import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
+import 'supabase_aspiration_repository.dart';
 
 abstract interface class AspirationRepository {
   Stream<List<Aspiration>> watchAspirations({
@@ -22,6 +24,13 @@ abstract interface class AspirationRepository {
   Future<Result<Aspiration>> createAspiration(
     CreateAspirationInput input, {
     required String pembuatId,
+  });
+
+  /// Memperbarui judul/isi aspirasi milik sendiri (hanya saat status `Ditinjau`).
+  Future<Result<Aspiration>> updateMyAspiration({
+    required String aspirationId,
+    required String judul,
+    required String isi,
   });
 
   Future<Result<Aspiration>> toggleSupport({
@@ -156,6 +165,63 @@ class InMemoryAspirationRepository implements AspirationRepository {
   }
 
   @override
+  Future<Result<Aspiration>> updateMyAspiration({
+    required String aspirationId,
+    required String judul,
+    required String isi,
+  }) async {
+    final cleanJudul = judul.trim();
+    final cleanIsi = isi.trim();
+    if (cleanJudul.length < 5) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Judul usulan minimal 5 karakter.',
+          code: '23514',
+        ),
+      );
+    }
+    if (cleanIsi.length < 10) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Rincian usulan minimal 10 karakter.',
+          code: '23514',
+        ),
+      );
+    }
+    final idx = _items.indexWhere((a) => a.id == aspirationId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.notFound,
+          message: 'Aspirasi tidak ditemukan.',
+          code: 'P0002',
+        ),
+      );
+    }
+    final current = _items[idx];
+    if (current.status != AspirationStatus.ditinjau) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Aspirasi tidak dapat diubah karena sudah ditanggapi admin.',
+        ),
+      );
+    }
+    final updated = current.copyWith(
+      judul: cleanJudul,
+      isi: cleanIsi,
+      diperbaruiPada: DateTime.now(),
+    );
+    _items[idx] = updated;
+    _emit();
+    return Success(updated);
+  }
+
+  @override
   Future<Result<Aspiration>> toggleSupport({
     required String aspirationId,
     required String wargaId,
@@ -214,7 +280,12 @@ class InMemoryAspirationRepository implements AspirationRepository {
 }
 
 final aspirationRepositoryProvider = Provider<AspirationRepository>((ref) {
-  final repo = InMemoryAspirationRepository();
+  if (kDemoMode || !isSupabaseConfigured) {
+    final repo = InMemoryAspirationRepository();
+    ref.onDispose(repo.dispose);
+    return repo;
+  }
+  final repo = SupabaseAspirationRepository.fromClient(supabase);
   ref.onDispose(repo.dispose);
   return repo;
 });
