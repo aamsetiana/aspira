@@ -12,8 +12,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../shared/models/enums.dart';
 
-/// Warna utama aplikasi (biru tua), dipakai sebagai seed Material 3.
-const Color kSeedColor = Color(0xFF1A3A6B);
+/// Warna utama aplikasi (Pearl Plum / Obsidian Plum), seed Material 3
+/// selaras dengan desain FigCraft (`desain/README.md`).
+const Color kSeedColor = Color(0xFF5B3A63);
 
 /// Warna status. Dipakai HANYA bersama label teks.
 abstract final class StatusColors {
@@ -53,6 +54,9 @@ ThemeData _buildTheme(Brightness brightness) {
 
   return ThemeData(
     colorScheme: scheme,
+    scaffoldBackgroundColor: brightness == Brightness.dark
+        ? const Color(0xFF0C0B10)
+        : const Color(0xFFF4EFF6),
     useMaterial3: true,
     // Area sentuh minimal 48 dp (RANCANGAN §13)
     visualDensity: VisualDensity.standard,
