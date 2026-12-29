@@ -1,14 +1,16 @@
 // ============================================================================
-// ASPIRA — Uji Panel Admin & Modal Ubah Status Laporan (Issue #5)
+// ASPIRA — Uji Panel Admin & Modal Ubah Status Laporan (FigCraft 04 · Admin)
 // ----------------------------------------------------------------------------
 // Memverifikasi Dasbor Admin, Kelola Laporan, Modal Transaksi Ubah Status
 // (wajib alasan saat Ditolak, wajib foto hasil saat Selesai, status final),
-// Kelola Aspirasi, dan Pengaturan Panel Admin.
+// Kelola Aspirasi (inline desktop & dialog kompak), Pengaturan Panel Admin,
+// serta AppShell Admin (sidebar kaca & dock mengapung).
 // ============================================================================
 
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:aspira/app/router.dart';
 import 'package:aspira/app/theme.dart';
 import 'package:aspira/core/result.dart';
 import 'package:aspira/features/admin/presentation/dasbor_admin_page.dart';
@@ -21,6 +23,7 @@ import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/reports/data/report_repository.dart';
 import 'package:aspira/services/camera_service.dart';
 import 'package:aspira/shared/models/models.dart';
+import 'package:aspira/shared/widgets/app_shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,6 +79,7 @@ Widget _wrapAdmin(
   required InMemoryReportRepository reportRepo,
   required InMemoryAspirationRepository aspirationRepo,
   CameraService? cameraService,
+  ThemeMode themeMode = ThemeMode.light,
 }) {
   return ProviderScope(
     overrides: [
@@ -88,6 +92,7 @@ Widget _wrapAdmin(
     child: MaterialApp(
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
+      themeMode: themeMode,
       home: child,
     ),
   );
@@ -96,39 +101,57 @@ Widget _wrapAdmin(
 void main() {
   for (final entry in const <String, Size>{
     'compact 360×800': Size(360, 800),
+    'medium 800×600': Size(800, 600),
+    'expanded 840×800': Size(840, 800),
     'expanded 1280×800': Size(1280, 800),
   }.entries) {
-    testWidgets('DasborAdminPage menampilkan KPI rill tanpa teks stub (${entry.key})', (tester) async {
-      _setViewport(tester, entry.value);
-      final authRepo = InMemoryAuthRepository(
-        initialProfile: InMemoryAuthRepository.demoAdmin,
-      );
-      final reportRepo = InMemoryReportRepository();
-      final aspirationRepo = InMemoryAspirationRepository();
-      addTearDown(authRepo.dispose);
-      addTearDown(reportRepo.dispose);
-      addTearDown(aspirationRepo.dispose);
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'DasborAdminPage bebas overflow (${entry.key}, ${mode.name})',
+        (tester) async {
+          _setViewport(tester, entry.value);
+          final authRepo = InMemoryAuthRepository(
+            initialProfile: InMemoryAuthRepository.demoAdmin,
+          );
+          final reportRepo = InMemoryReportRepository();
+          final aspirationRepo = InMemoryAspirationRepository();
+          addTearDown(authRepo.dispose);
+          addTearDown(reportRepo.dispose);
+          addTearDown(aspirationRepo.dispose);
 
-      await tester.pumpWidget(
-        _wrapAdmin(
-          const DasborAdminPage(),
-          authRepo: authRepo,
-          reportRepo: reportRepo,
-          aspirationRepo: aspirationRepo,
-        ),
-      );
-      await tester.pumpAndSettle();
+          await tester.pumpWidget(
+            _wrapAdmin(
+              const AppShell(
+                isAdmin: true,
+                currentLocation: Routes.admin,
+                child: DasborAdminPage(),
+              ),
+              authRepo: authRepo,
+              reportRepo: reportRepo,
+              aspirationRepo: aspirationRepo,
+              themeMode: mode,
+            ),
+          );
+          await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.text('Total Laporan'), findsOneWidget);
-      expect(find.text('Distribusi Status & Kategori'), findsOneWidget);
-      expect(find.text('Ringkasan Aspirasi'), findsOneWidget);
-      expect(find.textContaining('demo'), findsNothing);
-      expect(find.textContaining('@lesmanafadel'), findsNothing);
-    });
+          expect(tester.takeException(), isNull);
+          expect(find.text('Dasbor Admin'), findsOneWidget);
+          expect(find.text('Total Laporan'), findsOneWidget);
+          expect(find.text('Laporan per kategori'), findsOneWidget);
+          expect(find.text('Distribusi status'), findsOneWidget);
+          expect(find.text('Laporan terbaru'), findsOneWidget);
+          expect(find.textContaining('Drainase'), findsNothing);
+          expect(find.textContaining('Agus Pratama'), findsNothing);
+          expect(find.textContaining('demo'), findsNothing);
+          expect(find.textContaining('@lesmanafadel'), findsNothing);
+        },
+      );
+    }
   }
 
-  testWidgets('KelolaLaporanPage filter status, pencarian, dan buka modal status', (tester) async {
+  testWidgets('KelolaLaporanPage tabel desktop, filter, pencarian, dan modal', (
+    tester,
+  ) async {
     _setViewport(tester, const Size(1024, 800));
     final authRepo = InMemoryAuthRepository(
       initialProfile: InMemoryAuthRepository.demoAdmin,
@@ -141,7 +164,11 @@ void main() {
 
     await tester.pumpWidget(
       _wrapAdmin(
-        const KelolaLaporanPage(),
+        const AppShell(
+          isAdmin: true,
+          currentLocation: Routes.adminLaporan,
+          child: KelolaLaporanPage(),
+        ),
         authRepo: authRepo,
         reportRepo: reportRepo,
         aspirationRepo: aspirationRepo,
@@ -149,7 +176,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.takeException(), isNull);
+    expect(find.text('Kelola laporan'), findsWidgets);
+    expect(find.text('Pelapor'), findsOneWidget);
     expect(find.textContaining('#A-0148'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), '0148');
     await tester.pumpAndSettle();
     expect(find.textContaining('#A-0148'), findsOneWidget);
@@ -159,13 +190,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('#A-0148'), findsOneWidget);
 
-    await tester.tap(find.text('Ubah Status'));
+    await tester.tap(find.text('Ubah status'));
     await tester.pumpAndSettle();
-    expect(find.text('Pilih status tujuan'), findsOneWidget);
+    expect(find.text('Ubah status laporan'), findsOneWidget);
+    expect(find.text('PILIH STATUS BARU'), findsOneWidget);
   });
 
-  testWidgets('showUbahStatusDialog wajib alasan saat Ditolak dan sukses setelah diisi', (tester) async {
-    _setViewport(tester, const Size(800, 900));
+  testWidgets('KelolaLaporanPage compact 360×800 menampilkan segmented bar', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(360, 800));
     final authRepo = InMemoryAuthRepository(
       initialProfile: InMemoryAuthRepository.demoAdmin,
     );
@@ -175,17 +209,12 @@ void main() {
     addTearDown(reportRepo.dispose);
     addTearDown(aspirationRepo.dispose);
 
-    final report = (await reportRepo.getReportDetail('rep-0148')).dataOrNull!;
-
     await tester.pumpWidget(
       _wrapAdmin(
-        Scaffold(
-          body: Builder(
-            builder: (context) => ElevatedButton(
-              onPressed: () => showUbahStatusDialog(context, report: report),
-              child: const Text('Buka Modal'),
-            ),
-          ),
+        const AppShell(
+          isAdmin: true,
+          currentLocation: Routes.adminLaporan,
+          child: KelolaLaporanPage(),
         ),
         authRepo: authRepo,
         reportRepo: reportRepo,
@@ -194,82 +223,129 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Buka Modal'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Ditolak'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Simpan Status'));
-    await tester.pumpAndSettle();
-    expect(find.text('Alasan penolakan wajib diisi.'), findsOneWidget);
-
-    await tester.enterText(
-      find.byType(TextFormField),
-      'Laporan duplikat dengan tiket yang sudah diproses.',
-    );
-    await tester.tap(find.text('Simpan Status'));
-    await tester.pumpAndSettle();
-
-    final updated = (await reportRepo.getReportDetail('rep-0148')).dataOrNull!;
-    expect(updated.status, ReportStatus.ditolak);
-  });
-
-  testWidgets('showUbahStatusDialog wajib foto hasil saat Selesai lalu sukses dengan Image.memory', (tester) async {
-    _setViewport(tester, const Size(800, 900));
-    final authRepo = InMemoryAuthRepository(
-      initialProfile: InMemoryAuthRepository.demoAdmin,
-    );
-    final reportRepo = InMemoryReportRepository();
-    final aspirationRepo = InMemoryAspirationRepository();
-    addTearDown(authRepo.dispose);
-    addTearDown(reportRepo.dispose);
-    addTearDown(aspirationRepo.dispose);
-
-    final report = (await reportRepo.getReportDetail('rep-0142')).dataOrNull!;
-
-    await tester.pumpWidget(
-      _wrapAdmin(
-        Scaffold(
-          body: Builder(
-            builder: (context) => ElevatedButton(
-              onPressed: () => showUbahStatusDialog(context, report: report),
-              child: const Text('Buka Modal'),
-            ),
-          ),
-        ),
-        authRepo: authRepo,
-        reportRepo: reportRepo,
-        aspirationRepo: aspirationRepo,
-        cameraService: _FakeCameraService(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Buka Modal'));
-    await tester.pumpAndSettle();
-
-    // Tanpa foto harus gagal
-    await tester.tap(find.text('Simpan Status'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Unggah minimal 1 foto hasil untuk menyelesaikan laporan.'),
-      findsOneWidget,
-    );
-
-    // Ambil foto hasil valid
-    await tester.tap(find.text('Ambil Foto'));
-    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byType(Image), findsOneWidget);
-
-    await tester.tap(find.text('Simpan Status'));
-    await tester.pumpAndSettle();
-
-    final updated = (await reportRepo.getReportDetail('rep-0142')).dataOrNull!;
-    expect(updated.status, ReportStatus.selesai);
+    expect(find.text('Laporan'), findsNWidgets(2));
+    expect(find.text('Aspirasi'), findsNWidgets(2));
+    expect(find.text('Pelapor'), findsNothing);
+    expect(find.text('Ubah status'), findsWidgets);
   });
 
-  testWidgets('showUbahStatusDialog status Selesai bersifat final', (tester) async {
+  testWidgets(
+    'showUbahStatusDialog wajib alasan saat Ditolak dan sukses setelah diisi',
+    (tester) async {
+      _setViewport(tester, const Size(800, 900));
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      final reportRepo = InMemoryReportRepository();
+      final aspirationRepo = InMemoryAspirationRepository();
+      addTearDown(authRepo.dispose);
+      addTearDown(reportRepo.dispose);
+      addTearDown(aspirationRepo.dispose);
+
+      final report = (await reportRepo.getReportDetail('rep-0148')).dataOrNull!;
+
+      await tester.pumpWidget(
+        _wrapAdmin(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showUbahStatusDialog(context, report: report),
+                child: const Text('Buka Modal'),
+              ),
+            ),
+          ),
+          authRepo: authRepo,
+          reportRepo: reportRepo,
+          aspirationRepo: aspirationRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Buka Modal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ditolak'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Simpan status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alasan penolakan wajib diisi.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextFormField),
+        'Laporan duplikat dengan tiket yang sudah diproses.',
+      );
+      await tester.tap(find.text('Simpan status'));
+      await tester.pumpAndSettle();
+
+      final updated = (await reportRepo.getReportDetail(
+        'rep-0148',
+      )).dataOrNull!;
+      expect(updated.status, ReportStatus.ditolak);
+    },
+  );
+
+  testWidgets(
+    'showUbahStatusDialog wajib foto hasil saat Selesai lalu sukses dengan Image.memory',
+    (tester) async {
+      _setViewport(tester, const Size(800, 900));
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      final reportRepo = InMemoryReportRepository();
+      final aspirationRepo = InMemoryAspirationRepository();
+      addTearDown(authRepo.dispose);
+      addTearDown(reportRepo.dispose);
+      addTearDown(aspirationRepo.dispose);
+
+      final report = (await reportRepo.getReportDetail('rep-0142')).dataOrNull!;
+
+      await tester.pumpWidget(
+        _wrapAdmin(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showUbahStatusDialog(context, report: report),
+                child: const Text('Buka Modal'),
+              ),
+            ),
+          ),
+          authRepo: authRepo,
+          reportRepo: reportRepo,
+          aspirationRepo: aspirationRepo,
+          cameraService: _FakeCameraService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Buka Modal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Simpan status'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Unggah minimal 1 foto hasil untuk menyelesaikan laporan.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Ambil foto'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Image), findsOneWidget);
+
+      await tester.tap(find.text('Simpan status'));
+      await tester.pumpAndSettle();
+
+      final updated = (await reportRepo.getReportDetail(
+        'rep-0142',
+      )).dataOrNull!;
+      expect(updated.status, ReportStatus.selesai);
+    },
+  );
+
+  testWidgets('showUbahStatusDialog status Selesai bersifat final', (
+    tester,
+  ) async {
     final authRepo = InMemoryAuthRepository(
       initialProfile: InMemoryAuthRepository.demoAdmin,
     );
@@ -305,11 +381,13 @@ void main() {
       find.text('Status Selesai bersifat final dan tidak dapat diubah lagi.'),
       findsOneWidget,
     );
-    expect(find.text('Simpan Status'), findsNothing);
+    expect(find.text('Simpan status'), findsNothing);
   });
 
-  testWidgets('KelolaAspirasiPage dapat menanggapi aspirasi dan mengubah status', (tester) async {
-    _setViewport(tester, const Size(900, 800));
+  testWidgets('KelolaAspirasiPage panel inline desktop dapat kirim tanggapan', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(1280, 800));
     final authRepo = InMemoryAuthRepository(
       initialProfile: InMemoryAuthRepository.demoAdmin,
     );
@@ -321,7 +399,11 @@ void main() {
 
     await tester.pumpWidget(
       _wrapAdmin(
-        const KelolaAspirasiPage(),
+        const AppShell(
+          isAdmin: true,
+          currentLocation: Routes.adminAspirasi,
+          child: KelolaAspirasiPage(),
+        ),
         authRepo: authRepo,
         reportRepo: reportRepo,
         aspirationRepo: aspirationRepo,
@@ -329,12 +411,59 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tanggapi').first);
+    expect(tester.takeException(), isNull);
+    expect(find.text('TANGGAPAN RESMI PETUGAS'), findsOneWidget);
+
+    await tester.tap(find.text('Diterima').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      'Usulan diterima dan masuk anggaran triwulan berikutnya.',
+    );
+    await tester.tap(find.text('Kirim tanggapan'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Tanggapan aspirasi berhasil disimpan.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('KelolaAspirasiPage compact 360×800 dapat menanggapi lewat dialog', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(360, 800));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoAdmin,
+    );
+    final reportRepo = InMemoryReportRepository();
+    final aspirationRepo = InMemoryAspirationRepository();
+    addTearDown(authRepo.dispose);
+    addTearDown(reportRepo.dispose);
+    addTearDown(aspirationRepo.dispose);
+
+    await tester.pumpWidget(
+      _wrapAdmin(
+        const AppShell(
+          isAdmin: true,
+          currentLocation: Routes.adminAspirasi,
+          child: KelolaAspirasiPage(),
+        ),
+        authRepo: authRepo,
+        reportRepo: reportRepo,
+        aspirationRepo: aspirationRepo,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Tulis tanggapan').first);
     await tester.pumpAndSettle();
 
     await tester.tap(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(Dialog),
         matching: find.text('Diterima'),
       ),
     );
@@ -342,42 +471,53 @@ void main() {
 
     await tester.enterText(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(Dialog),
         matching: find.byType(TextFormField),
       ),
-      'Usulan diterima dan masuk anggaran triwulan berikutnya.',
+      'Usulan masuk jadwal musrenbang desa.',
     );
-    await tester.tap(find.text('Simpan Tanggapan'));
+    await tester.tap(find.text('Simpan tanggapan'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Usulan diterima dan masuk anggaran triwulan berikutnya.'),
-      findsOneWidget,
-    );
+    expect(find.text('Usulan masuk jadwal musrenbang desa.'), findsOneWidget);
   });
 
-  testWidgets('PengaturanAdminPage menampilkan akun admin rill dan toggle tema', (tester) async {
-    final authRepo = InMemoryAuthRepository(
-      initialProfile: InMemoryAuthRepository.demoAdmin,
-    );
-    final reportRepo = InMemoryReportRepository();
-    final aspirationRepo = InMemoryAspirationRepository();
-    addTearDown(authRepo.dispose);
-    addTearDown(reportRepo.dispose);
-    addTearDown(aspirationRepo.dispose);
+  testWidgets(
+    'PengaturanAdminPage menampilkan akun petugas rill dan tanpa data dummy',
+    (tester) async {
+      _setViewport(tester, const Size(1280, 800));
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      final reportRepo = InMemoryReportRepository();
+      final aspirationRepo = InMemoryAspirationRepository();
+      addTearDown(authRepo.dispose);
+      addTearDown(reportRepo.dispose);
+      addTearDown(aspirationRepo.dispose);
 
-    await tester.pumpWidget(
-      _wrapAdmin(
-        const PengaturanAdminPage(),
-        authRepo: authRepo,
-        reportRepo: reportRepo,
-        aspirationRepo: aspirationRepo,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrapAdmin(
+          const AppShell(
+            isAdmin: true,
+            currentLocation: Routes.adminPengaturan,
+            child: PengaturanAdminPage(),
+          ),
+          authRepo: authRepo,
+          reportRepo: reportRepo,
+          aspirationRepo: aspirationRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Admin Desa Cantilan'), findsOneWidget);
-    expect(find.text('admin@desa.id'), findsOneWidget);
-    expect(find.text('Ganti tema (Terang / Gelap)'), findsOneWidget);
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.text('Pengaturan panel'), findsOneWidget);
+      expect(find.text('Admin Desa Cantilan'), findsWidgets);
+      expect(find.text('admin@desa.id'), findsOneWidget);
+      expect(find.text('Ganti mode tampilan'), findsOneWidget);
+      expect(find.text('Keluar dari panel'), findsOneWidget);
+      expect(find.text('Agus Pratama'), findsNothing);
+      expect(find.text('Nadia Kusuma'), findsNothing);
+      expect(find.text('Rizal Mahendra'), findsNothing);
+    },
+  );
 }
