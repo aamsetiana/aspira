@@ -701,15 +701,19 @@ class _ReportSummaryCard extends StatelessWidget {
                   color: p.textMuted,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '${report.jumlahDukungan} dukungan',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: p.textMuted,
+                Expanded(
+                  child: Text(
+                    '${report.jumlahDukungan} dukungan',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: p.textMuted,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: () =>
                       context.push(Routes.detailLaporan(report.id)),

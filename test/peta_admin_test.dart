@@ -168,6 +168,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Pengaturan panel'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ganti mode tampilan'));
     await tester.tap(find.text('Ganti mode tampilan'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -186,8 +187,8 @@ void main() {
       find.byType(TextField).last,
       'Usulan diterima dan masuk agenda minggu depan.',
     );
-    await tester.ensureVisible(find.text('Simpan tanggapan'));
-    await tester.tap(find.text('Simpan tanggapan'));
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
+    await tester.tap(find.text('Kirim tanggapan'));
     await tester.pumpAndSettle();
 
     expect(find.text('Tanggapan aspirasi berhasil disimpan.'), findsOneWidget);
