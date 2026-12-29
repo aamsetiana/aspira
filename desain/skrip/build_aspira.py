@@ -59,14 +59,14 @@ def tool(name, args):
 def run(cmd, params=None):
     return tool("run_command", {"command": cmd, "params": params or {}})
 
-# ── token · Obsidian Plum Glass (Gelap = default) / Pearl Mauve Glass (Cerah) ──
-PERMUKAAN = "#0C0B10"
+# ── token · Obsidian Plum Aurora (Gelap = default) / Pearl Mauve Aurora (Cerah) ──
+PERMUKAAN = "#0E0C13"
 KARTU = "#16141C"
 VARIAN = "#1F1B27"
-KACA = "#FFFFFF17"
-KACA_TEBAL = "#FFFFFF24"
-KACA_MAWAR = "#B07E9F2E"
-KACA_GARIS = "#FFFFFF1A"
+KACA = "#FFFFFF1A"
+KACA_TEBAL = "#FFFFFF28"
+KACA_MAWAR = "#B07E9F33"
+KACA_GARIS = "#FFFFFF22"
 PRIMER, DI_PRIMER = "#E4C7E3", "#150F1A"
 PRIMER_WADAH, DI_PRIMER_WADAH = "#3A2940", "#F0DCF0"
 DI_PRIMER_LEMAH = "#3D2D45"
@@ -78,18 +78,19 @@ GALAT = "#FF9B94"
 SIDEBAR, DI_SIDEBAR, DI_SIDEBAR_LEMAH = "#131119", "#F6F3F8", "#A79EB0"
 SIDEBAR_AKTIF, DI_SIDEBAR_AKTIF = "#FFFFFF1F", "#F6F3F8"
 BARIS_SELANG, PERINGATAN_TEKS = "#FFFFFF0A", "#F5C878"
-CAHAYA_PLUM = "#B482A35C"
-CAHAYA_HANGAT = "#C98E7E42"
+CAHAYA_PLUM = "#7B4A7C9E"
+CAHAYA_HANGAT = "#7D4C4285"
+CAHAYA_KABUT = "#4B316B47"
 
 # Urutan: (nama, Gelap [default], Cerah)
 COLOUR_TOKENS = [
-    ("permukaan", PERMUKAAN, "#F4EFF6"),
-    ("permukaan-kartu", KARTU, "#FFFFFF"),
-    ("permukaan-varian", VARIAN, "#EAE1EE"),
-    ("kaca", KACA, "#FFFFFFBA"),
-    ("kaca-tebal", KACA_TEBAL, "#FFFFFFDC"),
-    ("kaca-mawar", KACA_MAWAR, "#6E486E1A"),
-    ("kaca-garis", KACA_GARIS, "#5B3A631A"),
+    ("permukaan", PERMUKAAN, "#F1E8F5"),
+    ("permukaan-kartu", KARTU, "#FAF7FC"),
+    ("permukaan-varian", VARIAN, "#E8DDF0"),
+    ("kaca", KACA, "#FFFFFFA6"),
+    ("kaca-tebal", KACA_TEBAL, "#FFFFFFCC"),
+    ("kaca-mawar", KACA_MAWAR, "#9C5E9636"),
+    ("kaca-garis", KACA_GARIS, "#5B3A6338"),
     ("primer", PRIMER, "#5B3A63"),
     ("di-primer", DI_PRIMER, "#FFFFFF"),
     ("primer-wadah", PRIMER_WADAH, "#EADCEB"),
@@ -110,8 +111,9 @@ COLOUR_TOKENS = [
     ("di-sidebar-aktif", DI_SIDEBAR_AKTIF, "#4A2D52"),
     ("baris-selang", BARIS_SELANG, "#5B3A6308"),
     ("peringatan-teks", PERINGATAN_TEKS, "#854D0E"),
-    ("cahaya-plum", CAHAYA_PLUM, "#C89BB854"),
-    ("cahaya-hangat", CAHAYA_HANGAT, "#E0B4A64A"),
+    ("cahaya-plum", CAHAYA_PLUM, "#9C5FB088"),
+    ("cahaya-hangat", CAHAYA_HANGAT, "#E5948280"),
+    ("cahaya-kabut", CAHAYA_KABUT, "#8E76C852"),
 ]
 
 # Urutan: (label, fg_gelap, bg_gelap, fg_cerah, bg_cerah)
