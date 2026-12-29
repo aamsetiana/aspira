@@ -24,7 +24,9 @@ import '../data/report_repository.dart';
 import 'widgets/warga_glass_ui.dart';
 
 class PetaPage extends ConsumerStatefulWidget {
-  const PetaPage({super.key});
+  const PetaPage({this.tileProvider, super.key});
+
+  final TileProvider? tileProvider;
 
   @override
   ConsumerState<PetaPage> createState() => _PetaPageState();
@@ -121,6 +123,7 @@ class _PetaPageState extends ConsumerState<PetaPage> {
 
               final mapWidget = _InteractiveReportMap(
                 mapController: _mapController,
+                tileProvider: widget.tileProvider,
                 reports: filtered,
                 selectedReport: selected,
                 zoom: _zoom,
@@ -328,9 +331,11 @@ class _InteractiveReportMap extends StatelessWidget {
     required this.onZoomOut,
     required this.onCenter,
     required this.onPinTap,
+    this.tileProvider,
   });
 
   final MapController mapController;
+  final TileProvider? tileProvider;
   final List<Report> reports;
   final Report? selectedReport;
   final double zoom;
@@ -362,6 +367,7 @@ class _InteractiveReportMap extends StatelessWidget {
             TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.aspira.app',
+              tileProvider: tileProvider,
               evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
             ),
             MarkerLayer(

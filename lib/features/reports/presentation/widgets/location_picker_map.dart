@@ -17,12 +17,14 @@ class LocationPickerMap extends StatefulWidget {
     required this.initialLatitude,
     required this.initialLongitude,
     required this.onChanged,
+    this.tileProvider,
     super.key,
   });
 
   final double initialLatitude;
   final double initialLongitude;
   final void Function(double latitude, double longitude) onChanged;
+  final TileProvider? tileProvider;
 
   @override
   State<LocationPickerMap> createState() => _LocationPickerMapState();
@@ -118,6 +120,7 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                     urlTemplate:
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'com.aspira.app',
+                    tileProvider: widget.tileProvider,
                     evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
                   MarkerLayer(

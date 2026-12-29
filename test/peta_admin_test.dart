@@ -6,6 +6,9 @@
 // tanggapan aspirasi admin, serta pengaturan panel.
 // ============================================================================
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:aspira/app/theme.dart';
 import 'package:aspira/core/area_bounds.dart';
 import 'package:aspira/features/admin/presentation/dasbor_admin_page.dart';
@@ -16,9 +19,23 @@ import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/reports/presentation/peta_page.dart';
 import 'package:aspira/features/reports/presentation/widgets/location_picker_map.dart';
 import 'package:aspira/shared/providers/theme_provider.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _FakeTileProvider extends TileProvider {
+  _FakeTileProvider();
+
+  static final Uint8List _transparentPng = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  );
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return MemoryImage(_transparentPng);
+  }
+}
 
 void _setViewport(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -56,12 +73,17 @@ void main() {
     testWidgets('PetaPage tampilkan peta & atribusi tanpa overflow (${entry.key})',
         (tester) async {
       _setViewport(tester, entry.value);
-      await tester.pumpWidget(_wrap(const PetaPage()));
+      await tester.pumpWidget(
+        _wrap(PetaPage(tileProvider: _FakeTileProvider())),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.text('Peta Laporan'), findsOneWidget);
-      expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+      expect(
+        find.textContaining('OpenStreetMap', findRichText: true),
+        findsOneWidget,
+      );
       expect(find.text('Lihat Detail'), findsOneWidget);
     });
 
@@ -113,6 +135,7 @@ void main() {
             child: LocationPickerMap(
               initialLatitude: SimulationAreaBounds.centerLat,
               initialLongitude: SimulationAreaBounds.centerLng,
+              tileProvider: _FakeTileProvider(),
               onChanged: (lat, lng) {
                 updatedLat = lat;
                 updatedLng = lng;
@@ -164,6 +187,7 @@ void main() {
       find.byType(TextField).last,
       'Usulan diterima dan masuk agenda minggu depan.',
     );
+    await tester.ensureVisible(find.text('Simpan Tanggapan'));
     await tester.tap(find.text('Simpan Tanggapan'));
     await tester.pumpAndSettle();
 
