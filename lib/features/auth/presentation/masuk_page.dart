@@ -21,6 +21,7 @@ import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/auth_repository.dart';
 import 'auth_validators.dart';
+import 'widgets/google_sign_in_button.dart';
 
 class MasukPage extends ConsumerStatefulWidget {
   const MasukPage({super.key});
@@ -35,8 +36,10 @@ class _MasukPageState extends ConsumerState<MasukPage> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _submitting = false;
+  bool _googleSubmitting = false;
   String? _errorMessage;
 
+  bool get _busy => _submitting || _googleSubmitting;
   bool get _showDemoShortcuts => kDemoMode || !isSupabaseConfigured;
 
   @override
@@ -89,6 +92,30 @@ class _MasukPageState extends ConsumerState<MasukPage> {
       success: (profile) => context.go(
         profile.peran == UserRole.admin ? Routes.admin : Routes.beranda,
       ),
+      failure: (error) => setState(() => _errorMessage = error.message),
+    );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _googleSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final result = await ref.read(authRepositoryProvider).signInWithGoogle();
+
+    if (!mounted) return;
+    setState(() => _googleSubmitting = false);
+
+    result.when(
+      success: (profile) {
+        if (profile != null) {
+          context.go(
+            profile.peran == UserRole.admin ? Routes.admin : Routes.beranda,
+          );
+        }
+      },
       failure: (error) => setState(() => _errorMessage = error.message),
     );
   }
@@ -147,7 +174,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
       ),
       contentPadding: EdgeInsets.symmetric(
         horizontal: 16,
-        vertical: compactSpacing ? 14 : 16,
+        vertical: compactSpacing ? 12 : 16,
       ),
       prefixIcon: Icon(prefixIcon, size: 20, color: tokens.accent),
       suffixIcon: suffixIcon,
@@ -168,8 +195,8 @@ class _MasukPageState extends ConsumerState<MasukPage> {
     ColorScheme scheme, {
     required bool compactSpacing,
   }) {
-    final sectionGap = compactSpacing ? 12.0 : 20.0;
-    final labelGap = compactSpacing ? 6.0 : 8.0;
+    final sectionGap = compactSpacing ? 10.0 : 20.0;
+    final labelGap = compactSpacing ? 4.0 : 8.0;
     final glassButtonStyle = OutlinedButton.styleFrom(
       shape: const StadiumBorder(),
       minimumSize: const Size.fromHeight(48),
@@ -196,7 +223,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               color: tokens.textPrimary,
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: compactSpacing ? 2 : 4),
           Text(
             'Masuk dengan email dan kata sandi akun Anda.',
             style: TextStyle(
@@ -232,13 +259,13 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                 ],
               ),
             ),
-            SizedBox(height: compactSpacing ? 12 : 16),
+            SizedBox(height: compactSpacing ? 8 : 16),
           ],
           _GlassFieldLabel(label: 'Email', color: tokens.textMuted),
           SizedBox(height: labelGap),
           TextFormField(
             controller: _emailController,
-            enabled: !_submitting,
+            enabled: !_busy,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.email],
@@ -252,12 +279,12 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             ),
             validator: AuthValidators.validateEmail,
           ),
-          SizedBox(height: compactSpacing ? 12 : 16),
+          SizedBox(height: compactSpacing ? 8 : 16),
           _GlassFieldLabel(label: 'Kata sandi', color: tokens.textMuted),
           SizedBox(height: labelGap),
           TextFormField(
             controller: _passwordController,
-            enabled: !_submitting,
+            enabled: !_busy,
             obscureText: _obscurePassword,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.password],
@@ -291,11 +318,11 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               return null;
             },
           ),
-          SizedBox(height: compactSpacing ? 2 : 6),
+          SizedBox(height: compactSpacing ? 0 : 6),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: _submitting ? null : _showForgotPasswordDialog,
+              onPressed: _busy ? null : _showForgotPasswordDialog,
               style: TextButton.styleFrom(
                 foregroundColor: tokens.accent,
                 minimumSize: const Size(48, 44),
@@ -308,7 +335,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               child: const Text('Lupa kata sandi?'),
             ),
           ),
-          SizedBox(height: compactSpacing ? 6 : 10),
+          SizedBox(height: compactSpacing ? 4 : 10),
           DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
@@ -323,10 +350,10 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               ],
             ),
             child: FilledButton(
-              onPressed: _submitting ? null : _submit,
+              onPressed: _busy ? null : _submit,
               style: FilledButton.styleFrom(
                 shape: const StadiumBorder(),
-                minimumSize: Size.fromHeight(compactSpacing ? 52 : 56),
+                minimumSize: Size.fromHeight(compactSpacing ? 50 : 56),
                 backgroundColor: tokens.accent,
                 foregroundColor: tokens.onAccent,
                 elevation: 0,
@@ -355,14 +382,37 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                     ),
             ),
           ),
-          SizedBox(height: compactSpacing ? 10 : 12),
+          SizedBox(height: compactSpacing ? 8 : 12),
+          Row(
+            children: [
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'atau',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ),
+              const Expanded(child: Divider()),
+            ],
+          ),
+          SizedBox(height: compactSpacing ? 8 : 12),
+          GoogleSignInButton(
+            onPressed: _busy ? null : _signInWithGoogle,
+            loading: _googleSubmitting,
+            height: compactSpacing ? 48 : 52,
+          ),
+          SizedBox(height: compactSpacing ? 8 : 12),
           OutlinedButton(
-            onPressed: _submitting ? null : () => context.go(Routes.daftar),
+            onPressed: _busy ? null : () => context.go(Routes.daftar),
             style: glassButtonStyle,
             child: const Text('Belum punya akun? Daftar'),
           ),
           if (_showDemoShortcuts) ...[
-            SizedBox(height: compactSpacing ? 14 : 18),
+            SizedBox(height: compactSpacing ? 12 : 18),
             Row(
               children: [
                 const Expanded(child: Divider()),
@@ -381,14 +431,14 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             ),
             SizedBox(height: compactSpacing ? 10 : 12),
             OutlinedButton.icon(
-              onPressed: _submitting ? null : () => _demoSignIn(asAdmin: false),
+              onPressed: _busy ? null : () => _demoSignIn(asAdmin: false),
               style: glassButtonStyle,
               icon: Icon(Icons.person_rounded, size: 18, color: tokens.accent),
               label: const Text('Masuk Demo sebagai Warga'),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: _submitting ? null : () => _demoSignIn(asAdmin: true),
+              onPressed: _busy ? null : () => _demoSignIn(asAdmin: true),
               style: glassButtonStyle,
               icon: Icon(
                 Icons.admin_panel_settings_rounded,
@@ -545,7 +595,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                 flex: 6,
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(32, 20, 32, 24),
+                    padding: const EdgeInsets.fromLTRB(32, 16, 32, 20),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 420),
                       child: _buildFormContent(

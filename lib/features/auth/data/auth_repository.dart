@@ -26,6 +26,11 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  /// Masuk/daftar lewat Google OAuth (Supabase PKCE) atau warga demo lokal.
+  /// Pada alur OAuth live, mengembalikan `Success(null)` setelah halaman
+  /// otorisasi dibuka; sesi aktif diterima via [watchAuthProfile].
+  Future<Result<Profile?>> signInWithGoogle();
+
   Future<Result<Profile>> signUp({
     required String nama,
     required String email,
@@ -93,6 +98,13 @@ class InMemoryAuthRepository implements AuthRepository {
     _current = normalized.contains('admin') ? demoAdmin : demoWarga.copyWith(email: normalized);
     _controller.add(_current);
     return Success(_current!);
+  }
+
+  @override
+  Future<Result<Profile?>> signInWithGoogle() async {
+    _current = demoWarga;
+    _controller.add(_current);
+    return Success(_current);
   }
 
   @override
