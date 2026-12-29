@@ -844,7 +844,7 @@ class _CreateAspirationSheetState
                 controller: _judulCtrl,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  hintText: 'Judul usulan',
+                  hintText: 'Masukkan judul singkat usulan Anda',
                   filled: true,
                   fillColor: p.glass,
                   enabledBorder: inputBorder,

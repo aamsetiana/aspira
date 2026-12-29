@@ -246,7 +246,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             decoration: _glassInputDecoration(
               tokens: tokens,
               scheme: scheme,
-              hintText: 'sari.wulandari@desa.id',
+              hintText: 'Masukkan alamat email Anda',
               prefixIcon: Icons.person_outline_rounded,
               compactSpacing: compactSpacing,
             ),
@@ -266,7 +266,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             decoration: _glassInputDecoration(
               tokens: tokens,
               scheme: scheme,
-              hintText: 'Masukkan kata sandi',
+              hintText: 'Masukkan kata sandi Anda',
               prefixIcon: Icons.lock_outline_rounded,
               compactSpacing: compactSpacing,
               suffixIcon: IconButton(
@@ -830,6 +830,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
               autofocus: true,
               decoration: const InputDecoration(
                 labelText: 'Email',
+                hintText: 'Masukkan email terdaftar Anda',
                 prefixIcon: Icon(Icons.email_outlined),
               ),
               validator: AuthValidators.validateEmail,

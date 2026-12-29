@@ -159,6 +159,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                       autofillHints: const [AutofillHints.name],
                       decoration: const InputDecoration(
                         labelText: 'Nama lengkap',
+                        hintText: 'Masukkan nama lengkap Anda',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                       validator: AuthValidators.validateNama,
@@ -172,7 +173,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                       autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
                         labelText: 'Email',
-                        hintText: 'nama@desa.id',
+                        hintText: 'Masukkan alamat email aktif',
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
                       validator: AuthValidators.validateEmail,
@@ -186,6 +187,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                       autofillHints: const [AutofillHints.newPassword],
                       decoration: InputDecoration(
                         labelText: 'Kata sandi',
+                        hintText: 'Buat kata sandi minimal 8 karakter',
                         helperText: 'Minimal 8 karakter.',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
@@ -213,6 +215,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         labelText: 'Konfirmasi kata sandi',
+                        hintText: 'Ulangi kata sandi di atas',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
                           tooltip: _obscureConfirm

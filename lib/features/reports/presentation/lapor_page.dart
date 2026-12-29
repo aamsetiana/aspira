@@ -988,7 +988,7 @@ class _StepLokasi extends StatelessWidget {
           onChanged: controller.updateAlamat,
           decoration: InputDecoration(
             labelText: 'Alamat / nama jalan (opsional)',
-            hintText: 'Contoh: Jl. Merdeka 12, Desa Cantilan',
+            hintText: 'Masukkan nama jalan, desa, atau kelurahan',
             prefixIcon: const Icon(Icons.edit_location_alt_outlined),
             suffixIcon: state.isGeocoding
                 ? const Padding(
@@ -1215,7 +1215,7 @@ class _StepDeskripsi extends StatelessWidget {
           onChanged: controller.updatePatokan,
           decoration: const InputDecoration(
             labelText: 'Patokan tambahan (opsional)',
-            hintText: 'Contoh: Depan warung Bu Ani / sebelah pos ronda RW 04',
+            hintText: 'Tuliskan patokan terdekat agar lokasi mudah ditemukan',
             prefixIcon: Icon(Icons.signpost_outlined),
           ),
         ),
