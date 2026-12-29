@@ -212,7 +212,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Masuk Demo sebagai Warga'), findsOneWidget);
+      expect(find.text('Selamat datang'), findsOneWidget);
     });
 
     testWidgets('warga yang membuka /admin dialihkan ke /beranda', (tester) async {

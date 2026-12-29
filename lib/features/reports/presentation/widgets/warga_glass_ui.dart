@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../app/theme.dart';
+import '../../../../core/supabase.dart';
 import '../../../../shared/models/models.dart';
 import '../../../../shared/widgets/widgets.dart';
 
@@ -285,12 +286,41 @@ class ReportPhotoImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Image.asset(
-      categoryPhotoAsset(report.kategori),
-      width: width,
-      height: height,
-      fit: fit,
-    );
+    final isLive = isSupabaseConfigured && !kDemoMode;
+    final tokens = AspiraThemeTokens.of(context);
+    final Widget fallback = isLive
+        ? Container(
+            width: width,
+            height: height,
+            color: tokens.glass,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  categoryIcon(report.kategori),
+                  size: 28,
+                  color: tokens.textMuted,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Foto belum tersedia',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : Image.asset(
+            categoryPhotoAsset(report.kategori),
+            width: width,
+            height: height,
+            fit: fit,
+          );
     final url = _resolveNetworkUrl();
     if (url == null) return fallback;
     return CachedNetworkImage(

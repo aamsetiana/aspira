@@ -103,8 +103,6 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                           onChanged: (s) => setState(() => _segment = s),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const EmergencyNoticeBanner(),
                       const SizedBox(height: 14),
                       if (_segment == _BerandaSegment.laporan) ...[
                         if (featured != null) ...[
@@ -226,8 +224,6 @@ class _ExpandedBeranda extends StatelessWidget {
                 children: [
                   _SegmentSwitch(segment: segment, onChanged: onSegmentChanged),
                   const SizedBox(height: 14),
-                  const EmergencyNoticeBanner(),
-                  const SizedBox(height: 14),
                   _MyReportsSummary(myReports: myReports),
                   const SizedBox(height: 14),
                   FilledButton.icon(
@@ -304,7 +300,7 @@ class _BerandaHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = WargaPalette.of(context);
-    final name = profile?.nama ?? 'Sari Wulandari';
+    final name = profile?.nama ?? 'Warga';
     final firstName = name.split(' ').first;
     final greeting = expanded ? 'Selamat pagi, $name' : 'Halo, $firstName';
 

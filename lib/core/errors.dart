@@ -68,6 +68,16 @@ AppError mapError(Object error) {
         cause: error,
       );
     }
+    if (lower.contains('provider is not enabled') ||
+        lower.contains('unsupported provider')) {
+      return AppError(
+        kind: ErrorKind.unauthorized,
+        message:
+            'Masuk dengan Google belum diaktifkan di server Supabase. Hubungi admin atau gunakan email dan kata sandi.',
+        code: error.statusCode,
+        cause: error,
+      );
+    }
     return AppError(
       kind: ErrorKind.unauthorized,
       message: 'Gagal memverifikasi akun. Silakan coba lagi.',

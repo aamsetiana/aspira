@@ -11,9 +11,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
+import '../../../shared/models/enums.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/auth_repository.dart';
 import 'auth_validators.dart';
+import 'widgets/google_sign_in_button.dart';
 
 class DaftarPage extends ConsumerStatefulWidget {
   const DaftarPage({super.key});
@@ -31,7 +33,10 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _submitting = false;
+  bool _googleSubmitting = false;
   String? _errorMessage;
+
+  bool get _busy => _submitting || _googleSubmitting;
 
   @override
   void dispose() {
@@ -75,6 +80,30 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
     );
   }
 
+  Future<void> _signInWithGoogle() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _googleSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final result = await ref.read(authRepositoryProvider).signInWithGoogle();
+
+    if (!mounted) return;
+    setState(() => _googleSubmitting = false);
+
+    result.when(
+      success: (profile) {
+        if (profile != null) {
+          context.go(
+            profile.peran == UserRole.admin ? Routes.admin : Routes.beranda,
+          );
+        }
+      },
+      failure: (error) => setState(() => _errorMessage = error.message),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -84,7 +113,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         leading: IconButton(
-          onPressed: _submitting ? null : () => context.go(Routes.masuk),
+          onPressed: _busy ? null : () => context.go(Routes.masuk),
           icon: const Icon(Icons.arrow_back_rounded),
           tooltip: 'Kembali',
         ),
@@ -94,7 +123,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, kToolbarHeight + 12, 20, 20),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: AspiraGlassCard(
@@ -153,12 +182,13 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     ],
                     TextFormField(
                       controller: _namaController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
                       decoration: const InputDecoration(
                         labelText: 'Nama lengkap',
+                        hintText: 'Masukkan nama lengkap Anda',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                       validator: AuthValidators.validateNama,
@@ -166,13 +196,13 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _emailController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
                         labelText: 'Email',
-                        hintText: 'nama@desa.id',
+                        hintText: 'Masukkan alamat email aktif',
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
                       validator: AuthValidators.validateEmail,
@@ -180,12 +210,13 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _passwordController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.newPassword],
                       decoration: InputDecoration(
                         labelText: 'Kata sandi',
+                        hintText: 'Buat kata sandi minimal 8 karakter',
                         helperText: 'Minimal 8 karakter.',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
@@ -207,12 +238,13 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _confirmController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       obscureText: _obscureConfirm,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         labelText: 'Konfirmasi kata sandi',
+                        hintText: 'Ulangi kata sandi di atas',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
                           tooltip: _obscureConfirm
@@ -235,7 +267,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     ),
                     const SizedBox(height: 20),
                     FilledButton(
-                      onPressed: _submitting ? null : _submit,
+                      onPressed: _busy ? null : _submit,
                       child: _submitting
                           ? const SizedBox(
                               width: 20,
@@ -245,13 +277,33 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                           : const Text('Buat Akun'),
                     ),
                     const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(child: Divider()),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'atau',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                        ),
+                        const Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    GoogleSignInButton(
+                      onPressed: _busy ? null : _signInWithGoogle,
+                      loading: _googleSubmitting,
+                      height: 50,
+                    ),
+                    const SizedBox(height: 12),
                     TextButton(
-                      onPressed:
-                          _submitting ? null : () => context.go(Routes.masuk),
+                      onPressed: _busy ? null : () => context.go(Routes.masuk),
                       child: const Text('Sudah punya akun? Masuk'),
                     ),
-                    const SizedBox(height: 20),
-                    const EmergencyNoticeBanner(),
                   ],
                 ),
               ),

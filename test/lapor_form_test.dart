@@ -286,7 +286,7 @@ void main() {
     await tapVisible(tester, find.text('Lanjut'));
 
     // Langkah 5: Ringkasan & kirim
-    expect(find.textContaining('112'), findsWidgets);
+    expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
     await tapVisible(tester, find.text('Kirim Laporan'));
 
     expect(reports.createCalls, 1);
