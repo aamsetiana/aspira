@@ -33,11 +33,18 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
   Future<void> _onToggleSupport(Report report) async {
     if (_toggling) return;
     final profile = ref.read(currentProfileProvider);
-    final wargaId = profile?.id ?? 'demo-warga-1';
+    if (profile == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sesi masuk tidak ditemukan. Silakan masuk kembali.'),
+        ),
+      );
+      return;
+    }
     setState(() => _toggling = true);
     final result = await ref
         .read(reportRepositoryProvider)
-        .toggleSupport(reportId: report.id, wargaId: wargaId);
+        .toggleSupport(reportId: report.id, wargaId: profile.id);
     if (!mounted) return;
     setState(() => _toggling = false);
 

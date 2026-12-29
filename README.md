@@ -5,7 +5,7 @@
 
 Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu memantau penanganannya.
 
-**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Pembagian tugas: [PEMBAGIAN_TUGAS.md](PEMBAGIAN_TUGAS.md) · Tooling agent: [TOOLING.md](TOOLING.md) · Desain UI: [desain/README.md](desain/README.md)
+**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Setup Supabase live & Admin: [SETUP_SUPABASE.md](SETUP_SUPABASE.md) · Pembagian tugas: [PEMBAGIAN_TUGAS.md](PEMBAGIAN_TUGAS.md) · Tooling agent: [TOOLING.md](TOOLING.md) · Desain UI: [desain/README.md](desain/README.md)
 
 ---
 

@@ -90,8 +90,8 @@ class ProfilPage extends ConsumerWidget {
         ? aspirations.length
         : aspirations.where((a) => a.pembuatId == profile.id).length;
 
-    final displayName = profile?.nama ?? 'Sari Wulandari';
-    final displayEmail = profile?.email ?? 'sari.wulandari@desa.id';
+    final displayName = profile?.nama ?? 'Warga';
+    final displayEmail = profile?.email ?? '-';
 
     return Scaffold(
       backgroundColor: p.background,

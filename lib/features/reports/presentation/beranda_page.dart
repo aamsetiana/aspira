@@ -304,7 +304,7 @@ class _BerandaHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = WargaPalette.of(context);
-    final name = profile?.nama ?? 'Sari Wulandari';
+    final name = profile?.nama ?? 'Warga';
     final firstName = name.split(' ').first;
     final greeting = expanded ? 'Selamat pagi, $name' : 'Halo, $firstName';
 

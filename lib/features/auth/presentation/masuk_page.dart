@@ -4,7 +4,7 @@
 // Rujukan: RANCANGAN.md §4, §5.1, §7.1, §13 & desain FigCraft `Masuk / compact`
 // Foto hero memudar halus ke latar aurora, formulir kaca tanpa kartu luar,
 // tombol pil utama/sekunder, serta responsif 2 kolom untuk layar lebar (≥ 720).
-// Tombol demo hanya tampil saat mode demo atau kredensial Supabase belum diisi.
+// Tombol pil utama/sekunder, Google OAuth, responsif 2 kolom untuk layar lebar (≥ 720).
 // ============================================================================
 
 import 'dart:math' as math;
@@ -15,7 +15,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
-import '../../../core/supabase.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
@@ -40,7 +39,6 @@ class _MasukPageState extends ConsumerState<MasukPage> {
   String? _errorMessage;
 
   bool get _busy => _submitting || _googleSubmitting;
-  bool get _showDemoShortcuts => kDemoMode || !isSupabaseConfigured;
 
   @override
   void dispose() {
@@ -61,28 +59,6 @@ class _MasukPageState extends ConsumerState<MasukPage> {
     final result = await ref.read(authRepositoryProvider).signIn(
       email: _emailController.text,
       password: _passwordController.text,
-    );
-
-    if (!mounted) return;
-    setState(() => _submitting = false);
-
-    result.when(
-      success: (profile) => context.go(
-        profile.peran == UserRole.admin ? Routes.admin : Routes.beranda,
-      ),
-      failure: (error) => setState(() => _errorMessage = error.message),
-    );
-  }
-
-  Future<void> _demoSignIn({required bool asAdmin}) async {
-    setState(() {
-      _submitting = true;
-      _errorMessage = null;
-    });
-
-    final result = await ref.read(authRepositoryProvider).signIn(
-      email: asAdmin ? 'admin@desa.id' : 'sari.wulandari@desa.id',
-      password: 'demo',
     );
 
     if (!mounted) return;
@@ -411,44 +387,16 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             style: glassButtonStyle,
             child: const Text('Belum punya akun? Daftar'),
           ),
-          if (_showDemoShortcuts) ...[
-            SizedBox(height: compactSpacing ? 12 : 18),
-            Row(
-              children: [
-                const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    'Mode demo lokal',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: tokens.textMuted,
-                    ),
-                  ),
-                ),
-                const Expanded(child: Divider()),
-              ],
+          SizedBox(height: compactSpacing ? 10 : 14),
+          Text(
+            'Warga dan Admin masuk melalui halaman yang sama.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: tokens.textMuted,
             ),
-            SizedBox(height: compactSpacing ? 10 : 12),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _demoSignIn(asAdmin: false),
-              style: glassButtonStyle,
-              icon: Icon(Icons.person_rounded, size: 18, color: tokens.accent),
-              label: const Text('Masuk Demo sebagai Warga'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _demoSignIn(asAdmin: true),
-              style: glassButtonStyle,
-              icon: Icon(
-                Icons.admin_panel_settings_rounded,
-                size: 18,
-                color: tokens.accent,
-              ),
-              label: const Text('Masuk Demo sebagai Admin'),
-            ),
-          ],
-          SizedBox(height: compactSpacing ? 14 : 18),
+          ),
+          SizedBox(height: compactSpacing ? 10 : 14),
           const EmergencyNoticeBanner(),
         ],
       ),
