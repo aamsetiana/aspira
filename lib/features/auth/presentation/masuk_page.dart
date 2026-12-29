@@ -396,8 +396,6 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               color: tokens.textMuted,
             ),
           ),
-          SizedBox(height: compactSpacing ? 10 : 14),
-          const EmergencyNoticeBanner(),
         ],
       ),
     );

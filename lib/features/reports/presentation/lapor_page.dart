@@ -163,8 +163,6 @@ class _LaporPageState extends ConsumerState<LaporPage> {
                                 state: state,
                                 onSelectStep: controller.goToStep,
                               ),
-                              const SizedBox(height: 16),
-                              const EmergencyNoticeBanner(),
                             ],
                           ),
                         ),
@@ -236,8 +234,6 @@ class _LaporPageState extends ConsumerState<LaporPage> {
                       state: state,
                       onSelectStep: controller.goToStep,
                     ),
-                    const SizedBox(height: 14),
-                    const EmergencyNoticeBanner(),
                     const SizedBox(height: 16),
                     content,
                     if (state.savedReport == null) ...[
@@ -1292,8 +1288,6 @@ class _StepRingkasan extends StatelessWidget {
             value: state.patokan.trim(),
           ),
         ],
-        const SizedBox(height: 16),
-        const EmergencyNoticeBanner(),
         if (state.savedAsDraft) ...[
           const SizedBox(height: 14),
           _InlineCallout(

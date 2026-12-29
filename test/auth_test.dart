@@ -114,6 +114,80 @@ void main() {
         'Warga',
       );
     });
+
+    test('shouldDismissOAuthInAppBrowser hanya aktif di iOS non-web', () {
+      expect(
+        shouldDismissOAuthInAppBrowser(
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldDismissOAuthInAppBrowser(
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        expect(
+          shouldDismissOAuthInAppBrowser(isWeb: false, platform: platform),
+          isFalse,
+        );
+      }
+    });
+
+    test('kGoogleOAuthQueryParams meminta pemilih akun Google', () {
+      expect(kGoogleOAuthQueryParams['prompt'], 'select_account');
+    });
+
+    test('isNormalInAppOAuthDismissal hanya true untuk dismiss iOS non-web', () {
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: false,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: true,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: false,
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        expect(
+          isNormalInAppOAuthDismissal(
+            launched: false,
+            isWeb: false,
+            platform: platform,
+          ),
+          isFalse,
+        );
+      }
+    });
   });
 
   group('Pembuka & Transisi Sesi tanpa kedipan', () {
@@ -230,6 +304,7 @@ void main() {
       await tester.tap(find.text('Belum punya akun? Daftar'));
       await tester.pumpAndSettle();
       expect(find.text('Buat akun warga baru'), findsOneWidget);
+      expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
 
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'A');
@@ -283,6 +358,7 @@ void main() {
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
         expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
         expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+        expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byTooltip('Ubah ke Mode Gelap'));

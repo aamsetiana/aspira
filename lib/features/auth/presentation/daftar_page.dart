@@ -123,7 +123,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, kToolbarHeight + 12, 20, 20),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: AspiraGlassCard(
@@ -182,7 +182,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     ],
                     TextFormField(
                       controller: _namaController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
@@ -196,7 +196,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _emailController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
@@ -210,7 +210,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _passwordController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.newPassword],
@@ -238,7 +238,7 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _confirmController,
-                      enabled: !_submitting,
+                      enabled: !_busy,
                       obscureText: _obscureConfirm,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
@@ -304,8 +304,6 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                       onPressed: _busy ? null : () => context.go(Routes.masuk),
                       child: const Text('Sudah punya akun? Masuk'),
                     ),
-                    const SizedBox(height: 20),
-                    const EmergencyNoticeBanner(),
                   ],
                 ),
               ),

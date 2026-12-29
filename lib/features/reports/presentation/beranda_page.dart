@@ -103,8 +103,6 @@ class _BerandaPageState extends ConsumerState<BerandaPage> {
                           onChanged: (s) => setState(() => _segment = s),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const EmergencyNoticeBanner(),
                       const SizedBox(height: 14),
                       if (_segment == _BerandaSegment.laporan) ...[
                         if (featured != null) ...[
@@ -225,8 +223,6 @@ class _ExpandedBeranda extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _SegmentSwitch(segment: segment, onChanged: onSegmentChanged),
-                  const SizedBox(height: 14),
-                  const EmergencyNoticeBanner(),
                   const SizedBox(height: 14),
                   _MyReportsSummary(myReports: myReports),
                   const SizedBox(height: 14),
