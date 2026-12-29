@@ -15,11 +15,22 @@ class PetaPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Peta Laporan')),
-      body: const EmptyStateView(
-        icon: Icons.map_outlined,
-        title: 'Peta Interaktif flutter_map (Issue #9)',
-        message: 'Akan diimplementasikan oleh @lesmanafadel. Wajib tampilkan atribusi peta.',
+      body: const AspiraAmbientBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 96),
+            child: EmptyStateView(
+              icon: Icons.map_outlined,
+              title: 'Peta Interaktif flutter_map (Issue #9)',
+              message:
+                  'Akan diimplementasikan oleh @lesmanafadel. Wajib tampilkan atribusi peta.',
+            ),
+          ),
+        ),
       ),
     );
   }

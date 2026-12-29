@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
+import '../../../../app/theme.dart';
 import '../../../../shared/models/models.dart';
 import '../../../../shared/widgets/widgets.dart';
 
@@ -57,128 +58,42 @@ class WargaPalette {
   final Color heroScrimBottom;
 
   static WargaPalette of(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (isDark) {
-      return const WargaPalette._(
-        isDark: true,
-        background: Color(0xFF0C0B10),
-        surfaceCard: Color(0xFF16141C),
-        glass: Color(0x18FFFFFF),
-        glassStrong: Color(0x26FFFFFF),
-        glassRose: Color(0x33B07E9F),
-        glassBorder: Color(0x24FFFFFF),
-        accent: Color(0xFFE4C7E3),
-        onAccent: Color(0xFF28182C),
-        accentContainer: Color(0xFF3A2940),
-        onAccentContainer: Color(0xFFF5E6F4),
-        gold: Color(0xFFEBD98A),
-        textPrimary: Color(0xFFF6F2F7),
-        textMuted: Color(0xB8E4DCE6),
-        glowPlum: Color(0x554E2D59),
-        glowWarm: Color(0x405A332B),
-        heroScrimTop: Color(0x330C0B10),
-        heroScrimBottom: Color(0xD90C0B10),
-      );
-    }
-    return const WargaPalette._(
-      isDark: false,
-      background: Color(0xFFF4EFF6),
-      surfaceCard: Color(0xFFFFFFFF),
-      glass: Color(0xBAFFFFFF),
-      glassStrong: Color(0xDCFFFFFF),
-      glassRose: Color(0x1F6E486E),
-      glassBorder: Color(0x1F2D1D33),
-      accent: Color(0xFF5B3A63),
-      onAccent: Color(0xFFFFFFFF),
-      accentContainer: Color(0xFFEADCEB),
-      onAccentContainer: Color(0xFF321A38),
-      gold: Color(0xFF9A6B12),
-      textPrimary: Color(0xFF1C1620),
-      textMuted: Color(0xFF5B4F61),
-      glowPlum: Color(0x339C72A8),
-      glowWarm: Color(0x29D9A38E),
-      heroScrimTop: Color(0x2E1A1120),
-      heroScrimBottom: Color(0xCC1A1120),
+    final t = AspiraThemeTokens.of(context);
+    return WargaPalette._(
+      isDark: t.isDark,
+      background: t.background,
+      surfaceCard: t.surfaceCard,
+      glass: t.glass,
+      glassStrong: t.glassStrong,
+      glassRose: t.glassRose,
+      glassBorder: t.glassBorder,
+      accent: t.accent,
+      onAccent: t.onAccent,
+      accentContainer: t.accentContainer,
+      onAccentContainer: t.onAccentContainer,
+      gold: t.gold,
+      textPrimary: t.textPrimary,
+      textMuted: t.textMuted,
+      glowPlum: t.glowPlum,
+      glowWarm: t.glowWarm,
+      heroScrimTop: t.heroScrimTop,
+      heroScrimBottom: t.heroScrimBottom,
     );
   }
 }
 
-/// Latar ambient bercahaya lembut (cahaya-plum & cahaya-hangat) sesuai FigCraft.
+/// Latar ambient bercahaya lembut — didelegasikan ke [AspiraAmbientBackdrop]
+/// agar Mode Cerah dan Gelap memakai pohon widget yang sama (crossfade mulus).
 class WargaAmbientBackdrop extends StatelessWidget {
   const WargaAmbientBackdrop({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: p.background),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (p.isDark)
-            const IgnorePointer(
-              child: Image(
-                image: AssetImage('assets/images/warga_bg_dark.png'),
-                fit: BoxFit.cover,
-              ),
-            )
-          else ...[
-            Positioned(
-              top: -140,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Center(
-                  child: Container(
-                    width: 440,
-                    height: 440,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          p.glowPlum,
-                          p.glowPlum.withValues(alpha: 0.18),
-                          p.glowPlum.withValues(alpha: 0),
-                        ],
-                        stops: const [0.0, 0.55, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -140,
-              right: -90,
-              child: IgnorePointer(
-                child: Container(
-                  width: 400,
-                  height: 400,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        p.glowWarm,
-                        p.glowWarm.withValues(alpha: 0.16),
-                        p.glowWarm.withValues(alpha: 0),
-                      ],
-                      stops: const [0.0, 0.55, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          child,
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AspiraAmbientBackdrop(child: child);
 }
 
-/// Kartu kaca dengan rim tipis 1 px.
+/// Kartu kaca dengan rim tipis 1 px — didelegasikan ke [AspiraGlassCard].
 class WargaGlassCard extends StatelessWidget {
   const WargaGlassCard({
     required this.child,
@@ -199,31 +114,13 @@ class WargaGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    final fill = roseTint
-        ? p.glassRose
-        : strong
-            ? p.glassStrong
-            : p.glass;
-    final radius = BorderRadius.circular(borderRadius);
-    final side = BorderSide(
-      color: roseTint
-          ? p.accent.withValues(alpha: p.isDark ? 0.34 : 0.28)
-          : p.glassBorder,
-    );
-    final body = Padding(padding: padding, child: child);
-
-    return Material(
-      color: fill,
-      shape: RoundedRectangleBorder(borderRadius: radius, side: side),
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? body
-          : InkWell(
-              onTap: onTap,
-              borderRadius: radius,
-              child: body,
-            ),
+    return AspiraGlassCard(
+      padding: padding,
+      borderRadius: borderRadius,
+      roseTint: roseTint,
+      strong: strong,
+      onTap: onTap,
+      child: child,
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/auth_repository.dart';
 import 'auth_validators.dart';
@@ -77,7 +78,10 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = AspiraThemeTokens.of(context);
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         leading: IconButton(
           onPressed: _submitting ? null : () => context.go(Routes.masuk),
@@ -86,33 +90,37 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
         ),
         title: const Text('Daftar Akun'),
       ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Buat akun warga baru',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Akun baru otomatis terdaftar sebagai peran Warga.',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+      body: AspiraAmbientBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: AspiraGlassCard(
+                  borderRadius: 28,
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Buat akun warga baru',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Akun baru otomatis terdaftar sebagai peran Warga.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: tokens.textMuted,
+                          ),
+                        ),
                     const SizedBox(height: 24),
                     if (_errorMessage != null) ...[
                       Container(
@@ -245,6 +253,8 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
                     const SizedBox(height: 20),
                     const EmergencyNoticeBanner(),
                   ],
+                ),
+              ),
                 ),
               ),
             ),

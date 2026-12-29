@@ -12,11 +12,17 @@ class KelolaAspirasiPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Kelola Aspirasi')),
-      body: const EmptyStateView(
-        icon: Icons.forum_outlined,
-        title: 'Kelola Aspirasi Admin (Issue #11)',
-        message: 'Akan diimplementasikan oleh @lesmanafadel.',
+      body: const AspiraAmbientBackdrop(
+        child: SafeArea(
+          child: EmptyStateView(
+            icon: Icons.forum_outlined,
+            title: 'Kelola Aspirasi Admin (Issue #11)',
+            message: 'Akan diimplementasikan oleh @lesmanafadel.',
+          ),
+        ),
       ),
     );
   }

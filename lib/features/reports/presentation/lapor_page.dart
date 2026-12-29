@@ -22,36 +22,53 @@ class _LaporPageState extends State<LaporPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Buat Laporan')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const EmergencyNoticeBanner(),
-          const SizedBox(height: 16),
-          const Text(
-            'Formulir 5 Langkah (Issue #4 — @aamsetiana)',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      body: AspiraAmbientBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
+            children: [
+              const EmergencyNoticeBanner(),
+              const SizedBox(height: 16),
+              AspiraGlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Formulir 5 Langkah (Issue #4 — @aamsetiana)',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Langkah: Kategori → Foto (maks. 3) → Lokasi + deteksi 50 m → Deskripsi → Kirim.',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    const SizedBox(height: 16),
+                    LocationPickerMap(
+                      initialLatitude: _lat,
+                      initialLongitude: _lng,
+                      onChanged: (lat, lng) => setState(() {
+                        _lat = lat;
+                        _lng = lng;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Koordinat terpilih: ${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Langkah: Kategori → Foto (maks. 3) → Lokasi + deteksi 50 m → Deskripsi → Kirim.',
-            style: TextStyle(fontSize: 14),
-          ),
-          const SizedBox(height: 16),
-          LocationPickerMap(
-            initialLatitude: _lat,
-            initialLongitude: _lng,
-            onChanged: (lat, lng) => setState(() {
-              _lat = lat;
-              _lng = lng;
-            }),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Koordinat terpilih: ${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
-            style: const TextStyle(fontSize: 12),
-          ),
-        ],
+        ),
       ),
     );
   }
