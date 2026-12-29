@@ -251,7 +251,7 @@ class _KpiGrid extends StatelessWidget {
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        mainAxisExtent: 128,
+        mainAxisExtent: 146,
       ),
       itemBuilder: (context, i) => _KpiCard(item: items[i]),
     );
@@ -287,7 +287,7 @@ class _KpiCard extends StatelessWidget {
     return WargaGlassCard(
       roseTint: item.roseHighlight,
       borderRadius: 22,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -396,18 +396,21 @@ class _CategoryBarChartCard extends StatelessWidget {
                   topTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 24,
-                      getTitlesWidget: (val, _) {
+                      reservedSize: 28,
+                      getTitlesWidget: (val, meta) {
                         final idx = val.toInt();
                         if (idx < 0 || idx >= counts.length) {
                           return const SizedBox.shrink();
                         }
-                        return Text(
-                          '${counts[idx]}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            '${counts[idx]}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                            ),
                           ),
                         );
                       },
@@ -417,15 +420,18 @@ class _CategoryBarChartCard extends StatelessWidget {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 28,
+                      reservedSize: 32,
                       interval: 1,
-                      getTitlesWidget: (val, _) {
+                      getTitlesWidget: (val, meta) {
                         if (val % 1 != 0) return const SizedBox.shrink();
-                        return Text(
-                          '${val.toInt()}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: p.textMuted,
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(
+                            '${val.toInt()}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: p.textMuted,
+                            ),
                           ),
                         );
                       },
@@ -434,14 +440,14 @@ class _CategoryBarChartCard extends StatelessWidget {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 32,
-                      getTitlesWidget: (val, _) {
+                      reservedSize: 34,
+                      getTitlesWidget: (val, meta) {
                         final idx = val.toInt();
                         if (idx < 0 || idx >= ReportCategory.values.length) {
                           return const SizedBox.shrink();
                         }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
+                        return SideTitleWidget(
+                          meta: meta,
                           child: Text(
                             ReportCategory.values[idx].shortLabel,
                             style: TextStyle(
@@ -527,7 +533,8 @@ class _StatusBreakdownCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          StatusBadge(status: status),
+                          Flexible(child: StatusBadge(status: status)),
+                          const SizedBox(width: 8),
                           Text(
                             '$pct% · $count',
                             style: TextStyle(

@@ -146,30 +146,34 @@ class PengaturanAdminPage extends ConsumerWidget {
             style: TextStyle(fontSize: 13, color: p.textMuted),
           ),
           const SizedBox(height: 12),
-          SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(
-                value: ThemeMode.light,
-                icon: Icon(Icons.light_mode_outlined),
-                label: Text('Terang'),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                icon: Icon(Icons.dark_mode_outlined),
-                label: Text('Gelap'),
-              ),
-              ButtonSegment(
-                value: ThemeMode.system,
-                icon: Icon(Icons.brightness_auto_outlined),
-                label: Text('Sistem'),
-              ),
-            ],
-            selected: {themeMode},
-            onSelectionChanged: (selection) {
-              ref
-                  .read(themeModeProvider.notifier)
-                  .setThemeMode(selection.first);
-            },
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: Icon(Icons.light_mode_outlined),
+                  label: Text('Terang'),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: Icon(Icons.dark_mode_outlined),
+                  label: Text('Gelap'),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: Icon(Icons.brightness_auto_outlined),
+                  label: Text('Sistem'),
+                ),
+              ],
+              selected: {themeMode},
+              onSelectionChanged: (selection) {
+                ref
+                    .read(themeModeProvider.notifier)
+                    .setThemeMode(selection.first);
+              },
+            ),
           ),
         ],
       ),
@@ -333,7 +337,7 @@ class PengaturanAdminPage extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  if (size.useWideLayout)
+                  if (size.isExpanded)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

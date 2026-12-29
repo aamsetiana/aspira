@@ -366,8 +366,10 @@ class _AspirationCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              AspirationStatusBadge(status: aspiration.status),
-              const Spacer(),
+              Flexible(
+                child: AspirationStatusBadge(status: aspiration.status),
+              ),
+              const SizedBox(width: 8),
               Text(
                 '${aspiration.jumlahDukungan} dukungan',
                 style: TextStyle(
