@@ -100,14 +100,14 @@ WEIGHTS = {"Thin": 100, "ExtraLight": 200, "Light": 300, "Regular": 400,
            "Medium": 500, "Semi Bold": 600, "SemiBold": 600, "Bold": 700,
            "ExtraBold": 800, "Black": 900}
 
-# ── token · Obsidian Plum Glass (Gelap = default) / Pearl Mauve Glass (Cerah) ──
-PERMUKAAN = "#0C0B10"
+# ── token · Obsidian Plum Aurora (Gelap = default) / Pearl Mauve Aurora (Cerah) ──
+PERMUKAAN = "#0E0C13"
 KARTU = "#16141C"
 VARIAN = "#1F1B27"
-KACA = "#FFFFFF17"
-KACA_TEBAL = "#FFFFFF24"
-KACA_MAWAR = "#B07E9F2E"
-KACA_GARIS = "#FFFFFF1A"
+KACA = "#FFFFFF1A"
+KACA_TEBAL = "#FFFFFF28"
+KACA_MAWAR = "#B07E9F33"
+KACA_GARIS = "#FFFFFF22"
 PRIMER, DI_PRIMER = "#E4C7E3", "#150F1A"
 PRIMER_WADAH, DI_PRIMER_WADAH = "#3A2940", "#F0DCF0"
 DI_PRIMER_LEMAH = "#3D2D45"
@@ -119,21 +119,22 @@ GALAT = "#FF9B94"
 SIDEBAR, DI_SIDEBAR, DI_SIDEBAR_LEMAH = "#131119", "#F6F3F8", "#A79EB0"
 SIDEBAR_AKTIF, DI_SIDEBAR_AKTIF = "#FFFFFF1F", "#F6F3F8"
 BARIS_SELANG, PERINGATAN_TEKS = "#FFFFFF0A", "#F5C878"
-CAHAYA_PLUM = "#B482A35C"
-CAHAYA_HANGAT = "#C98E7E42"
+CAHAYA_PLUM = "#7B4A7C9E"
+CAHAYA_HANGAT = "#7D4C4285"
+CAHAYA_KABUT = "#4B316B47"
 
 # Alias kompatibilitas untuk skrip lama
 HERO, DI_HERO, DI_HERO_LEMAH = KACA_MAWAR, DI_PERMUKAAN, LEMAH
 HERO_TOMBOL, DI_HERO_TOMBOL = "#FFFFFF", DI_FOTO_TERANG
 
 COLOUR_TOKENS = [
-    ("permukaan", PERMUKAAN, "#F4EFF6"),
-    ("permukaan-kartu", KARTU, "#FFFFFF"),
-    ("permukaan-varian", VARIAN, "#EAE1EE"),
-    ("kaca", KACA, "#FFFFFFBA"),
-    ("kaca-tebal", KACA_TEBAL, "#FFFFFFDC"),
-    ("kaca-mawar", KACA_MAWAR, "#6E486E1A"),
-    ("kaca-garis", KACA_GARIS, "#5B3A631A"),
+    ("permukaan", PERMUKAAN, "#F1E8F5"),
+    ("permukaan-kartu", KARTU, "#FAF7FC"),
+    ("permukaan-varian", VARIAN, "#E8DDF0"),
+    ("kaca", KACA, "#FFFFFFA6"),
+    ("kaca-tebal", KACA_TEBAL, "#FFFFFFCC"),
+    ("kaca-mawar", KACA_MAWAR, "#9C5E9636"),
+    ("kaca-garis", KACA_GARIS, "#5B3A6338"),
     ("primer", PRIMER, "#5B3A63"),
     ("di-primer", DI_PRIMER, "#FFFFFF"),
     ("primer-wadah", PRIMER_WADAH, "#EADCEB"),
@@ -154,8 +155,9 @@ COLOUR_TOKENS = [
     ("di-sidebar-aktif", DI_SIDEBAR_AKTIF, "#4A2D52"),
     ("baris-selang", BARIS_SELANG, "#5B3A6308"),
     ("peringatan-teks", PERINGATAN_TEKS, "#854D0E"),
-    ("cahaya-plum", CAHAYA_PLUM, "#C89BB854"),
-    ("cahaya-hangat", CAHAYA_HANGAT, "#E0B4A64A"),
+    ("cahaya-plum", CAHAYA_PLUM, "#9C5FB088"),
+    ("cahaya-hangat", CAHAYA_HANGAT, "#E5948280"),
+    ("cahaya-kabut", CAHAYA_KABUT, "#8E76C852"),
 ]
 
 STATUS = [
@@ -287,35 +289,54 @@ def ikon(parent, x, y, ukuran, nama, warna, tebal=1.75, label=None):
 
 # ── efek kaca buram & cahaya ambient (ringan & mulus tanpa lag) ───────────────
 def latar_cahaya(parent, w, h, pola="atas"):
-    """Dua bola cahaya ambient bernama sama agar transisi smartAnimate mulus."""
-    if pola == "atas":
+    """Tiga bola mesh aurora bernama seragam agar selaras Flutter & smartAnimate mulus.
+
+    Siluet identik dengan `AspiraAmbientBackdrop`:
+      1. Rose-plum di kiri atas (`cahaya-plum`)
+      2. Peach-rose hangat di kanan atas (`cahaya-hangat`)
+      3. Lavender mist di kiri bawah (`cahaya-kabut`)
+    """
+    geser = {
+        "atas": (0, 0),
+        "kanan": (20, 12),
+        "penuh": (-10, 16),
+        "admin": (0, 0),
+    }.get(pola, (12, -8))
+    dx, dy = geser
+
+    if h < 400:
+        br = 68
         orbs = (
-            ("Cahaya ambient 1", -60, -80, 320, 320, CAHAYA_PLUM, 76),
-            ("Cahaya ambient 2", w - 200, 120, 280, 280, CAHAYA_HANGAT, 76),
+            ("Cahaya ambient 1", -round(w * 0.16), -round(h * 0.35),
+             round(w * 0.65), round(h * 1.10), CAHAYA_PLUM, br),
+            ("Cahaya ambient 2", round(w * 0.50), -round(h * 0.08),
+             round(w * 0.62), round(h * 1.05), CAHAYA_HANGAT, br),
+            ("Cahaya ambient 3", -round(w * 0.14), round(h * 0.45),
+             round(w * 0.58), round(h * 0.90), CAHAYA_KABUT, br),
         )
-    elif pola == "kanan":
+    elif w >= 600:
+        br = 120
         orbs = (
-            ("Cahaya ambient 1", w - 210, 200, 320, 340, CAHAYA_PLUM, 76),
-            ("Cahaya ambient 2", w - 180, 460, 280, 300, CAHAYA_HANGAT, 76),
-        )
-    elif pola == "penuh":
-        orbs = (
-            ("Cahaya ambient 1", -60, 60, 340, 340, CAHAYA_PLUM, 76),
-            ("Cahaya ambient 2", w - 220, h - 340, 320, 320, CAHAYA_HANGAT, 76),
-        )
-    elif pola == "admin":
-        orbs = (
-            ("Cahaya ambient 1", 180, -100, 480, 420, CAHAYA_PLUM, 96),
-            ("Cahaya ambient 2", w - 340, h - 340, 460, 420, CAHAYA_HANGAT, 96),
+            ("Cahaya ambient 1", -120 + dx, -120 + dy,
+             round(w * 0.52), round(h * 0.58), CAHAYA_PLUM, br),
+            ("Cahaya ambient 2", round(w * 0.56) - dx, round(h * 0.08) + dy,
+             round(w * 0.48), round(h * 0.54), CAHAYA_HANGAT, br),
+            ("Cahaya ambient 3", -100 + dx, round(h * 0.56) - dy,
+             round(w * 0.46), round(h * 0.50), CAHAYA_KABUT, br),
         )
     else:
+        br = 92
         orbs = (
-            ("Cahaya ambient 1", w - 180, -60, 280, 280, CAHAYA_PLUM, 76),
-            ("Cahaya ambient 2", -80, h - 220, 240, 240, CAHAYA_HANGAT, 76),
+            ("Cahaya ambient 1", -110 + dx, -90 + dy,
+             380, 420, CAHAYA_PLUM, br),
+            ("Cahaya ambient 2", w - 220 - dx, 90 + dy,
+             340, 380, CAHAYA_HANGAT, br),
+            ("Cahaya ambient 3", -110 + dx, h - 250 - dy,
+             340, 340, CAHAYA_KABUT, br),
         )
-    for nm, ox, oy, ow, oh, col, br in orbs:
+    for nm, ox, oy, ow, oh, col, b in orbs:
         el = ellipse(parent, ox, oy, ow, oh, nm, fill=col)
-        setp([el], effects=[{"type": "layerBlur", "radius": br}])
+        setp([el], effects=[{"type": "layerBlur", "radius": b}])
 
 
 def efek_kaca(nid, blur=18, bayang=True, rim=True):
@@ -416,9 +437,9 @@ def foto(parent, x, y, w, h, nama, berkas, radius=0):
 
 
 def foto_pudar(parent, x, y, w, h, nama, berkas, pudar=0.58, akhir=0.78,
-               scrim=((0.00, "#0C0B1000"), (0.16, "#0C0B1038"), (0.30, "#0C0B10B8"),
-                      (0.46, "#0C0B10D9"), (0.56, "#0C0B10CC"), (0.66, "#0C0B1066"),
-                      (0.78, "#0C0B1000"))):
+               scrim=((0.00, "#0E0C1300"), (0.16, "#0E0C1338"), (0.30, "#0E0C13B8"),
+                      (0.46, "#0E0C13D9"), (0.56, "#0E0C13CC"), (0.66, "#0E0C1366"),
+                      (0.78, "#0E0C1300"))):
     """Foto hero yang tepi bawahnya meluruh ke latar (mask gradien alpha).
 
     `Lapisan pudar` (anak pertama) memuat mask + gambar + scrim; karena mask

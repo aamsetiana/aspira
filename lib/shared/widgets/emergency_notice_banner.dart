@@ -6,23 +6,25 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
+
 class EmergencyNoticeBanner extends StatelessWidget {
   const EmergencyNoticeBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = AspiraThemeTokens.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+        color: tokens.glass,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: tokens.glassBorder),
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: scheme.onSurfaceVariant),
+          Icon(Icons.info_outline_rounded, size: 18, color: tokens.accent),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -30,7 +32,7 @@ class EmergencyNoticeBanner extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: scheme.onSurfaceVariant,
+                color: tokens.textMuted,
               ),
             ),
           ),

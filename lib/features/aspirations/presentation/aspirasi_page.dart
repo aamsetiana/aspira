@@ -297,7 +297,7 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
                           tooltip: 'Ganti tema',
                           onPressed: () => ref
                               .read(themeModeProvider.notifier)
-                              .toggleLightDark(),
+                              .toggleLightDark(Theme.of(context).brightness),
                         ),
                         const Spacer(),
                         Material(

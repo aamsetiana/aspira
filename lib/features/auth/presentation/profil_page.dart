@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/breakpoints.dart';
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/providers/theme_provider.dart';
 import '../../aspirations/data/aspiration_repository.dart';
@@ -250,12 +251,14 @@ class ProfilPage extends ConsumerWidget {
                   children: [
                     _ProfileMenuTile(
                       icon: p.isDark
-                          ? Icons.dark_mode_outlined
-                          : Icons.light_mode_outlined,
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
                       title: 'Ganti tema (Gelap / Cerah)',
+                      trailingText: p.isDark ? 'Gelap' : 'Cerah',
+                      animateIcon: true,
                       onTap: () => ref
                           .read(themeModeProvider.notifier)
-                          .toggleLightDark(),
+                          .toggleLightDark(Theme.of(context).brightness),
                     ),
                     Divider(height: 1, color: p.glassBorder),
                     _ProfileMenuTile(
@@ -381,19 +384,40 @@ class _ProfileMenuTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.onTap,
+    this.trailingText,
+    this.animateIcon = false,
     this.isDestructive = false,
   });
 
   final IconData icon;
   final String title;
   final VoidCallback onTap;
+  final String? trailingText;
+  final bool animateIcon;
   final bool isDestructive;
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
     final p = WargaPalette.of(context);
-    final destructiveColor = const Color(0xFFF87171);
+    final destructiveColor = tokens.destructive;
     final iconColor = isDestructive ? destructiveColor : p.textPrimary;
+
+    final iconWidget = animateIcon
+        ? AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            transitionBuilder: (child, anim) => RotationTransition(
+              turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
+              child: FadeTransition(opacity: anim, child: child),
+            ),
+            child: Icon(
+              icon,
+              key: ValueKey(icon),
+              color: iconColor,
+              size: 20,
+            ),
+          )
+        : Icon(icon, color: iconColor, size: 20);
 
     return ListTile(
       minVerticalPadding: 14,
@@ -406,7 +430,7 @@ class _ProfileMenuTile extends StatelessWidget {
               : p.glassStrong,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: iconColor, size: 20),
+        child: iconWidget,
       ),
       title: Text(
         title,
@@ -416,7 +440,33 @@ class _ProfileMenuTile extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
+      trailing: trailingText == null
+          ? Icon(Icons.chevron_right_rounded, color: p.textMuted)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.accentContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    trailingText!,
+                    style: TextStyle(
+                      color: tokens.onAccentContainer,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, color: p.textMuted),
+              ],
+            ),
       onTap: onTap,
     );
   }

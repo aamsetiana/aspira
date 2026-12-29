@@ -1,16 +1,19 @@
 // ============================================================================
 // ASPIRA — Shell navigasi adaptif 3 bentuk (RANCANGAN §3.4 & §7)
 // ----------------------------------------------------------------------------
-//   compact  (< 600 px)  → NavigationBar bawah
+//   compact  (< 600 px)  → Floating Glass Dock (Warga) / NavigationBar (Admin)
 //   medium   (600–840)   → NavigationRail kiri
 //   expanded (>= 840)    → Sidebar permanen (240 px)
 // ============================================================================
+
+import 'dart:ui' show ImageFilter;
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/breakpoints.dart';
 import '../../app/router.dart';
+import '../../app/theme.dart';
 
 class _NavItem {
   const _NavItem({
@@ -115,6 +118,7 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = isAdmin ? _adminItems : _wargaItems;
     final selectedIndex = _selectedIndex(items);
+    final tokens = AspiraThemeTokens.of(context);
 
     return ResponsiveBuilder(
       builder: (context, size) {
@@ -152,6 +156,7 @@ class AppShell extends StatelessWidget {
             body: Row(
               children: [
                 NavigationRail(
+                  backgroundColor: tokens.sidebarBg,
                   selectedIndex: selectedIndex,
                   labelType: NavigationRailLabelType.all,
                   onDestinationSelected: (i) => context.go(items[i].route),
@@ -162,7 +167,7 @@ class AppShell extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 12,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: tokens.accent,
                       ),
                     ),
                   ),
@@ -175,7 +180,7 @@ class AppShell extends StatelessWidget {
                       ),
                   ],
                 ),
-                const VerticalDivider(width: 1),
+                VerticalDivider(width: 1, color: tokens.glassBorder),
                 Expanded(child: child),
               ],
             ),
@@ -183,14 +188,13 @@ class AppShell extends StatelessWidget {
         }
 
         // Expanded (>= 840 px): sidebar permanen
-        final scheme = Theme.of(context).colorScheme;
         return Scaffold(
           body: Row(
             children: [
               SizedBox(
                 width: 240,
                 child: Material(
-                  color: scheme.surfaceContainerLow,
+                  color: tokens.sidebarBg,
                   child: SafeArea(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,7 +209,7 @@ class AppShell extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w700,
-                                  color: scheme.primary,
+                                  color: tokens.accent,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -215,13 +219,13 @@ class AppShell extends StatelessWidget {
                                     : 'Lapor Warga & Aspirasi',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: scheme.onSurfaceVariant,
+                                  color: tokens.sidebarInactiveFg,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const Divider(height: 1),
+                        Divider(height: 1, color: tokens.glassBorder),
                         const SizedBox(height: 8),
                         for (var i = 0; i < items.length; i++)
                           Padding(
@@ -233,9 +237,11 @@ class AppShell extends StatelessWidget {
                               selected: i == selectedIndex,
                               minVerticalPadding: 12,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                              selectedTileColor: scheme.primaryContainer,
+                              selectedTileColor: tokens.sidebarActiveBg,
+                              iconColor: tokens.sidebarInactiveFg,
+                              selectedColor: tokens.sidebarActiveFg,
                               leading: Icon(
                                 i == selectedIndex
                                     ? items[i].selectedIcon
@@ -244,6 +250,9 @@ class AppShell extends StatelessWidget {
                               title: Text(
                                 items[i].label,
                                 style: TextStyle(
+                                  color: i == selectedIndex
+                                      ? tokens.sidebarActiveFg
+                                      : tokens.sidebarInactiveFg,
                                   fontWeight: i == selectedIndex
                                       ? FontWeight.w600
                                       : FontWeight.w400,
@@ -257,7 +266,7 @@ class AppShell extends StatelessWidget {
                   ),
                 ),
               ),
-              const VerticalDivider(width: 1),
+              VerticalDivider(width: 1, color: tokens.glassBorder),
               Expanded(child: child),
             ],
           ),
@@ -275,121 +284,121 @@ class _WargaGlassDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dockBg = isDark ? const Color(0xCC1B1722) : const Color(0xE8FFFFFF);
-    final dockBorder = isDark
-        ? const Color(0x2EFFFFFF)
-        : const Color(0x222D1D33);
-    final activeBg = isDark ? const Color(0x24FFFFFF) : const Color(0xFFEADCEB);
-    final activeFg = isDark ? Colors.white : const Color(0xFF28182C);
-    final inactiveFg = isDark
-        ? const Color(0x99E4DCE6)
-        : const Color(0xFF6B5E72);
-    final plusBg = isDark ? const Color(0xFFE4C7E3) : const Color(0xFF5B3A63);
-    final plusFg = isDark ? const Color(0xFF1E1422) : Colors.white;
+    final tokens = AspiraThemeTokens.of(context);
 
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: dockBg,
             borderRadius: BorderRadius.circular(34),
-            border: Border.all(color: dockBorder),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
-                blurRadius: 20,
+                color: tokens.dockShadow,
+                blurRadius: 24,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Row(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                if (items[i].route == Routes.lapor)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Tooltip(
-                      message: 'Buat laporan baru',
-                      child: Material(
-                        color: plusBg,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => context.go(items[i].route),
-                          child: SizedBox(
-                            width: 52,
-                            height: 52,
-                            child: Icon(
-                              Icons.add_rounded,
-                              size: 28,
-                              color: plusFg,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(34),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                height: 68,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: tokens.dockBg,
+                  borderRadius: BorderRadius.circular(34),
+                  border: Border.all(color: tokens.dockBorder),
+                ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < items.length; i++)
+                      if (items[i].route == Routes.lapor)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Tooltip(
+                            message: 'Buat laporan baru',
+                            child: Material(
+                              color: tokens.accent,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => context.go(items[i].route),
+                                child: SizedBox(
+                                  width: 52,
+                                  height: 52,
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    size: 28,
+                                    color: tokens.onAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(26),
+                              onTap: () => context.go(items[i].route),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 240),
+                                curve: Curves.easeOutCubic,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: i == selectedIndex
+                                      ? tokens.dockActiveBg
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(26),
+                                  border: Border.all(
+                                    color: i == selectedIndex
+                                        ? tokens.dockActiveBorder
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      i == selectedIndex
+                                          ? items[i].selectedIcon
+                                          : items[i].icon,
+                                      size: 22,
+                                      color: i == selectedIndex
+                                          ? tokens.dockActiveFg
+                                          : tokens.dockInactiveFg,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      items[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: i == selectedIndex
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: i == selectedIndex
+                                            ? tokens.dockActiveFg
+                                            : tokens.dockInactiveFg,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(26),
-                        onTap: () => context.go(items[i].route),
-                        child: Container(
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: i == selectedIndex
-                                ? activeBg
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(26),
-                            border: i == selectedIndex
-                                ? Border.all(
-                                    color: isDark
-                                        ? const Color(0x26FFFFFF)
-                                        : const Color(0x245B3A63),
-                                  )
-                                : null,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                i == selectedIndex
-                                    ? items[i].selectedIcon
-                                    : items[i].icon,
-                                size: 22,
-                                color: i == selectedIndex
-                                    ? activeFg
-                                    : inactiveFg,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                items[i].label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: i == selectedIndex
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: i == selectedIndex
-                                      ? activeFg
-                                      : inactiveFg,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-            ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

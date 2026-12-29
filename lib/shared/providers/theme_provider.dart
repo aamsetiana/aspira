@@ -11,8 +11,14 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
   void setThemeMode(ThemeMode mode) => state = mode;
 
-  void toggleLightDark() {
-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+  /// Mengganti Cerah ↔ Gelap pada ketukan pertama walau awalnya `ThemeMode.system`.
+  void toggleLightDark([Brightness? currentBrightness]) {
+    state = switch (state) {
+      ThemeMode.dark => ThemeMode.light,
+      ThemeMode.light => ThemeMode.dark,
+      ThemeMode.system =>
+        currentBrightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark,
+    };
   }
 }
 

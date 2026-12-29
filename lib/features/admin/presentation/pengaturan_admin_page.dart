@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../shared/providers/theme_provider.dart';
+import '../../../shared/widgets/widgets.dart';
 import '../../auth/data/auth_repository.dart';
 
 class PengaturanAdminPage extends ConsumerWidget {
@@ -15,35 +16,48 @@ class PengaturanAdminPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Pengaturan Panel')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.brightness_6_rounded),
-                  title: const Text('Ganti tema (Terang / Gelap)'),
-                  subtitle: Text('Saat ini: ${themeMode.name}'),
-                  onTap: () =>
-                      ref.read(themeModeProvider.notifier).toggleLightDark(),
+      body: AspiraAmbientBackdrop(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              AspiraGlassCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        isDark
+                            ? Icons.dark_mode_rounded
+                            : Icons.light_mode_rounded,
+                      ),
+                      title: const Text('Ganti tema (Terang / Gelap)'),
+                      subtitle: Text(isDark ? 'Saat ini: Gelap' : 'Saat ini: Cerah'),
+                      onTap: () => ref
+                          .read(themeModeProvider.notifier)
+                          .toggleLightDark(brightness),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.logout_rounded),
+                      title: const Text('Keluar'),
+                      onTap: () async {
+                        await ref.read(authRepositoryProvider).signOut();
+                        if (context.mounted) context.go(Routes.masuk);
+                      },
+                    ),
+                  ],
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.logout_rounded),
-                  title: const Text('Keluar'),
-                  onTap: () async {
-                    await ref.read(authRepositoryProvider).signOut();
-                    if (context.mounted) context.go(Routes.masuk);
-                  },
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

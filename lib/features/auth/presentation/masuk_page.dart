@@ -11,8 +11,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../core/supabase.dart';
 import '../../../shared/models/enums.dart';
+import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/auth_repository.dart';
 import 'auth_validators.dart';
@@ -117,195 +119,261 @@ class _MasukPageState extends ConsumerState<MasukPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = AspiraThemeTokens.of(context);
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Icon(
-                          Icons.campaign_rounded,
-                          size: 30,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'ASPIRA',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Masuk untuk melapor dan memantau tindak lanjut.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    if (_errorMessage != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: scheme.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
+      backgroundColor: Colors.transparent,
+      body: AspiraAmbientBackdrop(
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 60, 20, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: AspiraGlassCard(
+                      borderRadius: 28,
+                      padding: const EdgeInsets.all(24),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              size: 20,
-                              color: scheme.onErrorContainer,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _errorMessage!,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: scheme.onErrorContainer,
+                            Center(
+                              child: Container(
+                                width: 60,
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: tokens.accentContainer,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: tokens.accent.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.campaign_rounded,
+                                  size: 30,
+                                  color: tokens.onAccentContainer,
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'ASPIRA',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.5,
+                                color: tokens.accent,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Masuk untuk melapor dan memantau tindak lanjut.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            if (_errorMessage != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: scheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 20,
+                                      color: scheme.onErrorContainer,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _errorMessage!,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: scheme.onErrorContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            TextFormField(
+                              controller: _emailController,
+                              enabled: !_submitting,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                                hintText: 'nama@desa.id',
+                                prefixIcon: Icon(Icons.email_outlined),
+                              ),
+                              validator: AuthValidators.validateEmail,
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _passwordController,
+                              enabled: !_submitting,
+                              obscureText: _obscurePassword,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'Kata sandi',
+                                prefixIcon:
+                                    const Icon(Icons.lock_outline_rounded),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Tampilkan kata sandi'
+                                      : 'Sembunyikan kata sandi',
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                ),
+                              ),
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Kata sandi wajib diisi.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _submitting
+                                    ? null
+                                    : _showForgotPasswordDialog,
+                                child: const Text('Lupa kata sandi?'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            FilledButton(
+                              onPressed: _submitting ? null : _submit,
+                              child: _submitting
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Masuk'),
+                            ),
+                            const SizedBox(height: 12),
+                            TextButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () => context.go(Routes.daftar),
+                              child: const Text('Belum punya akun? Daftar'),
+                            ),
+                            if (_showDemoShortcuts) ...[
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  const Expanded(child: Divider()),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      'Mode demo lokal',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: tokens.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  const Expanded(child: Divider()),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _submitting
+                                    ? null
+                                    : () => _demoSignIn(asAdmin: false),
+                                icon: const Icon(Icons.person_rounded),
+                                label: const Text('Masuk Demo sebagai Warga'),
+                              ),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _submitting
+                                    ? null
+                                    : () => _demoSignIn(asAdmin: true),
+                                icon: const Icon(
+                                  Icons.admin_panel_settings_rounded,
+                                ),
+                                label: const Text('Masuk Demo sebagai Admin'),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            const EmergencyNoticeBanner(),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
-                    ],
-                    TextFormField(
-                      controller: _emailController,
-                      enabled: !_submitting,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        hintText: 'nama@desa.id',
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                      validator: AuthValidators.validateEmail,
                     ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _passwordController,
-                      enabled: !_submitting,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.password],
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: 'Kata sandi',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword
-                              ? 'Tampilkan kata sandi'
-                              : 'Sembunyikan kata sandi',
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 12,
+                child: Tooltip(
+                  message: isDark ? 'Ubah ke Mode Cerah' : 'Ubah ke Mode Gelap',
+                  child: Material(
+                    color: tokens.glass,
+                    shape: CircleBorder(
+                      side: BorderSide(color: tokens.glassBorder),
+                    ),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => ref
+                          .read(themeModeProvider.notifier)
+                          .toggleLightDark(brightness),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          transitionBuilder: (child, anim) => RotationTransition(
+                            turns: Tween<double>(begin: 0.75, end: 1.0)
+                                .animate(anim),
+                            child: FadeTransition(opacity: anim, child: child),
                           ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                          child: Icon(
+                            isDark
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            key: ValueKey(isDark),
+                            size: 22,
+                            color: tokens.textPrimary,
                           ),
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Kata sandi wajib diisi.';
-                        }
-                        return null;
-                      },
                     ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed:
-                            _submitting ? null : _showForgotPasswordDialog,
-                        child: const Text('Lupa kata sandi?'),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: _submitting ? null : _submit,
-                      child: _submitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Masuk'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed:
-                          _submitting ? null : () => context.go(Routes.daftar),
-                      child: const Text('Belum punya akun? Daftar'),
-                    ),
-                    if (_showDemoShortcuts) ...[
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const Expanded(child: Divider()),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              'Mode demo lokal',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const Expanded(child: Divider()),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _submitting
-                            ? null
-                            : () => _demoSignIn(asAdmin: false),
-                        icon: const Icon(Icons.person_rounded),
-                        label: const Text('Masuk Demo sebagai Warga'),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: _submitting
-                            ? null
-                            : () => _demoSignIn(asAdmin: true),
-                        icon: const Icon(Icons.admin_panel_settings_rounded),
-                        label: const Text('Masuk Demo sebagai Admin'),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    const EmergencyNoticeBanner(),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

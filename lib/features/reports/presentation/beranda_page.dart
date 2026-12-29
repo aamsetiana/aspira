@@ -336,8 +336,9 @@ class _BerandaHeader extends ConsumerWidget {
         WargaGlassIconButton(
           icon: p.isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
           tooltip: 'Ganti tema',
-          onPressed: () =>
-              ref.read(themeModeProvider.notifier).toggleLightDark(),
+          onPressed: () => ref
+              .read(themeModeProvider.notifier)
+              .toggleLightDark(Theme.of(context).brightness),
         ),
         const SizedBox(width: 8),
         WargaGlassIconButton(

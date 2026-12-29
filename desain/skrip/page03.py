@@ -748,18 +748,19 @@ def bangun_pembuka(x, y, nama_frame, tahap=1):
     cx = W / 2
     cy = 350
 
-    # 1. Dua bola cahaya ambient bernama seragam (layerBlur ringan)
+    # 1. Tiga bola cahaya aurora bernama seragam (layerBlur ringan, selaras Masuk)
     orb_cfg = {
-        1: ((-70, 150, 280, 280), (150, 430, 280, 280)),
-        2: ((-80, 90, 340, 340), (130, 390, 320, 320)),
-        3: ((-60, 50, 360, 360), (110, 350, 340, 340)),
+        1: ((-100, 120, 320, 340), (150, 260, 300, 320), (-90, 560, 280, 280)),
+        2: ((-110, -20, 360, 400), (160, 150, 330, 360), (-105, 580, 320, 320)),
+        3: ((-110, -90, 380, 420), (170, 90, 340, 380), (-110, 594, 340, 340)),
     }[tahap]
     for nm, (ox, oy, ow, oh), col in (
         ("Cahaya ambient 1", orb_cfg[0], CAHAYA_PLUM),
         ("Cahaya ambient 2", orb_cfg[1], CAHAYA_HANGAT),
+        ("Cahaya ambient 3", orb_cfg[2], CAHAYA_KABUT),
     ):
         el = ellipse(scr, ox, oy, ow, oh, nm, fill=col)
-        setp([el], effects=[{"type": "layerBlur", "radius": 76}])
+        setp([el], effects=[{"type": "layerBlur", "radius": 92}])
 
     # 2. Dua cincin hairline yang melebar dari logo (blur=0)
     rings_cfg = {
