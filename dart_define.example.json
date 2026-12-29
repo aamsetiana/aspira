@@ -1,0 +1,5 @@
+{
+  "SUPABASE_URL": "https://PROJECT-REF.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ISI_DARI_SUPABASE_SETTINGS_API",
+  "ASPIRA_OAUTH_REDIRECT_URL": "id.ac.aspira.aspira://login-callback"
+}

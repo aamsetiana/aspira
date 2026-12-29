@@ -44,9 +44,17 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
 
   Future<void> _onToggleSupport(Aspiration item) async {
     final profile = ref.read(currentProfileProvider);
+    if (profile == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sesi masuk tidak ditemukan. Silakan masuk kembali.'),
+        ),
+      );
+      return;
+    }
     final result = await ref.read(aspirationRepositoryProvider).toggleSupport(
           aspirationId: item.id,
-          wargaId: profile?.id ?? 'demo-warga-1',
+          wargaId: profile.id,
         );
     if (!mounted) return;
     result.when(
@@ -297,7 +305,7 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
                           tooltip: 'Ganti tema',
                           onPressed: () => ref
                               .read(themeModeProvider.notifier)
-                              .toggleLightDark(),
+                              .toggleLightDark(Theme.of(context).brightness),
                         ),
                         const Spacer(),
                         Material(
@@ -757,12 +765,19 @@ class _CreateAspirationSheetState
     });
 
     final profile = ref.read(currentProfileProvider);
+    if (profile == null) {
+      setState(() {
+        _submitting = false;
+        _error = 'Sesi masuk tidak ditemukan. Silakan masuk kembali.';
+      });
+      return;
+    }
     final result = await ref.read(aspirationRepositoryProvider).createAspiration(
           CreateAspirationInput(
             judul: _judulCtrl.text,
             isi: _isiCtrl.text,
           ),
-          pembuatId: profile?.id ?? 'demo-warga-1',
+          pembuatId: profile.id,
         );
 
     if (!mounted) return;
@@ -844,7 +859,7 @@ class _CreateAspirationSheetState
                 controller: _judulCtrl,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  hintText: 'Judul usulan',
+                  hintText: 'Masukkan judul singkat usulan Anda',
                   filled: true,
                   fillColor: p.glass,
                   enabledBorder: inputBorder,

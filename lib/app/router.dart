@@ -33,6 +33,7 @@ abstract final class Routes {
   static const pembuka = '/pembuka';
   static const masuk = '/masuk';
   static const daftar = '/daftar';
+  static const loginCallback = '/login-callback';
   static const beranda = '/beranda';
   static const peta = '/peta';
   static const lapor = '/lapor';
@@ -81,11 +82,15 @@ GoRouter buildRouter(
       }
 
       if (!auth.isSignedIn) {
+        final hasOAuthPayload = loc == Routes.loginCallback &&
+            (state.uri.queryParameters.containsKey('code') ||
+                state.uri.fragment.contains('access_token'));
+        if (hasOAuthPayload) return null;
         return isAuthRoute ? null : Routes.masuk;
       }
 
-      // Sudah masuk tetapi membuka halaman masuk/daftar/pembuka → arahkan sesuai peran.
-      if (isAuthRoute || loc == Routes.pembuka) {
+      // Sudah masuk tetapi membuka halaman masuk/daftar/pembuka/callback → arahkan sesuai peran.
+      if (isAuthRoute || loc == Routes.pembuka || loc == Routes.loginCallback) {
         return auth.isAdmin ? Routes.admin : Routes.beranda;
       }
 
@@ -107,6 +112,10 @@ GoRouter buildRouter(
       GoRoute(
         path: Routes.daftar,
         builder: (context, state) => const DaftarPage(),
+      ),
+      GoRoute(
+        path: Routes.loginCallback,
+        builder: (context, state) => const PembukaPage(),
       ),
       ShellRoute(
         builder: (context, state, child) => AppShell(

@@ -10,12 +10,63 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart' show closeInAppWebView;
 
 import '../../../core/errors.dart';
 import '../../../core/result.dart';
+import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
 import 'auth_repository.dart';
+
+/// Mengambil nama tampilan yang aman (2..80 karakter) dari metadata OAuth/auth
+/// atau bagian lokal email, dengan fallback `'Warga'`.
+String resolveProfileDisplayName({
+  Map<String, dynamic>? metadata,
+  String? email,
+}) {
+  final candidates = <Object?>[
+    metadata?['nama'],
+    metadata?['full_name'],
+    metadata?['name'],
+    (email ?? '').split('@').first,
+  ];
+  for (final raw in candidates) {
+    if (raw is! String) continue;
+    final clean = raw.trim();
+    if (clean.length >= 2) {
+      return clean.length > 80 ? clean.substring(0, 80) : clean;
+    }
+  }
+  return 'Warga';
+}
+
+/// Memaksa Google selalu menampilkan pemilih akun (*account chooser*)
+/// agar pengguna bisa memilih email dan tidak langsung masuk otomatis.
+const Map<String, String> kGoogleOAuthQueryParams = <String, String>{
+  'prompt': 'select_account',
+};
+
+/// Di iOS, OAuth memakai `SFSafariViewController` yang tidak menutup otomatis
+/// saat redirect ke custom URL scheme sehingga harus ditutup eksplisit.
+bool shouldDismissOAuthInAppBrowser({
+  required bool isWeb,
+  required TargetPlatform platform,
+}) => !isWeb && platform == TargetPlatform.iOS;
+
+/// Di iOS, `url_launcher_ios` mengembalikan `false` untuk
+/// `InAppLoadResult.dismissed` (pengguna menutup sheet dengan tombol X atau
+/// sheet ditutup otomatis sebelum semua subresource halaman selesai).
+/// Kegagalan buka halaman yang sebenarnya melempar `PlatformException`.
+bool isNormalInAppOAuthDismissal({
+  required bool launched,
+  required bool isWeb,
+  required TargetPlatform platform,
+}) =>
+    !launched &&
+    shouldDismissOAuthInAppBrowser(isWeb: isWeb, platform: platform);
 
 class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(this._client) {
@@ -28,6 +79,7 @@ class SupabaseAuthRepository implements AuthRepository {
           _controller.add(null);
           return;
         }
+        unawaited(_dismissOAuthBrowser());
         try {
           _current = await _fetchProfile(user);
           _controller.add(_current);
@@ -35,8 +87,25 @@ class SupabaseAuthRepository implements AuthRepository {
           _controller.addError(mapError(error));
         }
       },
-      onError: (Object error) => _controller.addError(mapError(error)),
+      onError: (Object error) {
+        unawaited(_dismissOAuthBrowser());
+        _controller.addError(mapError(error));
+      },
     );
+  }
+
+  Future<void> _dismissOAuthBrowser() async {
+    if (!shouldDismissOAuthInAppBrowser(
+      isWeb: kIsWeb,
+      platform: defaultTargetPlatform,
+    )) {
+      return;
+    }
+    try {
+      await closeInAppWebView();
+    } catch (_) {
+      // Aman diabaikan bila tidak ada SFSafariViewController yang aktif.
+    }
   }
 
   final SupabaseClient _client;
@@ -55,10 +124,12 @@ class SupabaseAuthRepository implements AuthRepository {
         .maybeSingle();
 
     if (row == null) {
-      final fallbackName = (user.email ?? '').split('@').first.trim();
       return Profile(
         id: user.id,
-        nama: fallbackName.length >= 2 ? fallbackName : 'Warga',
+        nama: resolveProfileDisplayName(
+          metadata: user.userMetadata,
+          email: user.email,
+        ),
         peran: UserRole.warga,
         dibuatPada: DateTime.now(),
         email: user.email,
@@ -78,6 +149,7 @@ class SupabaseAuthRepository implements AuthRepository {
       _current = null;
       yield null;
     } else {
+      unawaited(_dismissOAuthBrowser());
       try {
         _current = await _fetchProfile(user);
         yield _current;
@@ -110,6 +182,35 @@ class SupabaseAuthRepository implements AuthRepository {
       _current = await _fetchProfile(user);
       _controller.add(_current);
       return Success(_current!);
+    } catch (error) {
+      return Failure(mapError(error));
+    }
+  }
+
+  @override
+  Future<Result<Profile?>> signInWithGoogle() async {
+    try {
+      final launched = await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : kOAuthRedirectUrl,
+        authScreenLaunchMode: LaunchMode.platformDefault,
+        queryParams: kGoogleOAuthQueryParams,
+      );
+      if (!launched &&
+          !isNormalInAppOAuthDismissal(
+            launched: launched,
+            isWeb: kIsWeb,
+            platform: defaultTargetPlatform,
+          )) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.unknown,
+            message:
+                'Tidak dapat membuka halaman masuk Google. Silakan coba lagi.',
+          ),
+        );
+      }
+      return const Success(null);
     } catch (error) {
       return Failure(mapError(error));
     }

@@ -6,6 +6,7 @@ import 'package:aspira/app/app.dart';
 import 'package:aspira/app/router.dart';
 import 'package:aspira/app/theme.dart';
 import 'package:aspira/features/auth/data/auth_repository.dart';
+import 'package:aspira/features/auth/data/supabase_auth_repository.dart';
 import 'package:aspira/features/auth/presentation/auth_validators.dart';
 import 'package:aspira/shared/models/enums.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,6 +71,122 @@ void main() {
 
       expect((await repo.resetPassword(email: '')).isFailure, isTrue);
       expect((await repo.resetPassword(email: 'sari@desa.id')).isSuccess, isTrue);
+    });
+
+    test('signInWithGoogle masuk sebagai akun warga demo', () async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      final result = await repo.signInWithGoogle();
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull?.peran, UserRole.warga);
+      expect(repo.currentProfile?.peran, UserRole.warga);
+    });
+
+    test('resolveProfileDisplayName memprioritaskan nama, full_name, name, email, lalu Warga', () {
+      expect(
+        resolveProfileDisplayName(
+          metadata: {'nama': 'Nama Utama', 'full_name': 'Full Name', 'name': 'Name'},
+          email: 'user@gmail.com',
+        ),
+        'Nama Utama',
+      );
+      expect(
+        resolveProfileDisplayName(
+          metadata: {'full_name': 'Budi Google', 'name': 'Budi'},
+          email: 'budi@gmail.com',
+        ),
+        'Budi Google',
+      );
+      expect(
+        resolveProfileDisplayName(
+          metadata: {'name': 'Ani Google'},
+          email: 'ani@gmail.com',
+        ),
+        'Ani Google',
+      );
+      expect(
+        resolveProfileDisplayName(metadata: const {}, email: 'warga.baru@gmail.com'),
+        'warga.baru',
+      );
+      expect(
+        resolveProfileDisplayName(metadata: const {}, email: 'x@y.com'),
+        'Warga',
+      );
+    });
+
+    test('shouldDismissOAuthInAppBrowser hanya aktif di iOS non-web', () {
+      expect(
+        shouldDismissOAuthInAppBrowser(
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldDismissOAuthInAppBrowser(
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        expect(
+          shouldDismissOAuthInAppBrowser(isWeb: false, platform: platform),
+          isFalse,
+        );
+      }
+    });
+
+    test('kGoogleOAuthQueryParams meminta pemilih akun Google', () {
+      expect(kGoogleOAuthQueryParams['prompt'], 'select_account');
+    });
+
+    test('isNormalInAppOAuthDismissal hanya true untuk dismiss iOS non-web', () {
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: false,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: true,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      expect(
+        isNormalInAppOAuthDismissal(
+          launched: false,
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        expect(
+          isNormalInAppOAuthDismissal(
+            launched: false,
+            isWeb: false,
+            platform: platform,
+          ),
+          isFalse,
+        );
+      }
     });
   });
 
@@ -187,6 +304,7 @@ void main() {
       await tester.tap(find.text('Belum punya akun? Daftar'));
       await tester.pumpAndSettle();
       expect(find.text('Buat akun warga baru'), findsOneWidget);
+      expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
 
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'A');
@@ -213,5 +331,158 @@ void main() {
       expect(repo.currentProfile?.peran, UserRole.warga);
       expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
     });
+
+    testWidgets(
+      'MasukPage compact 390x844 sesuai FigCraft di Mode Cerah & Gelap tanpa overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = InMemoryAuthRepository();
+        addTearDown(repo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repo)],
+            child: const AspiraApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ASPIRA'), findsOneWidget);
+        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.text('Selamat datang'), findsOneWidget);
+        expect(find.text('Lupa kata sandi?'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+        expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
+        expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+        expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Ubah ke Mode Gelap'));
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Ubah ke Mode Cerah'), findsOneWidget);
+        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.text('Selamat datang'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+        expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MasukPage tombol Lanjutkan dengan Google langsung masuk ke Beranda',
+      (tester) async {
+        final repo = InMemoryAuthRepository();
+        addTearDown(repo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repo)],
+            child: const AspiraApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Lanjutkan dengan Google'));
+        await tester.pumpAndSettle();
+
+        expect(repo.currentProfile?.peran, UserRole.warga);
+        expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Redirect OAuth Callback', () {
+    testWidgets(
+      'loginCallback menampilkan Pembuka bila bawa code saat belum login',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository();
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(const AuthState(loading: false));
+        addTearDown(authState.dispose);
+        final router = buildRouter(
+          authState,
+          initialLocation: '${Routes.loginCallback}?code=pkce123',
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Lapor Warga dan Aspirasi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'loginCallback tanpa code saat belum login diarahkan ke /masuk',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository();
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(const AuthState(loading: false));
+        addTearDown(authState.dispose);
+        final router = buildRouter(
+          authState,
+          initialLocation: Routes.loginCallback,
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Selamat datang'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'loginCallback saat sudah login langsung diarahkan ke /beranda',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository(
+          initialProfile: InMemoryAuthRepository.demoWarga,
+        );
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(
+          const AuthState(userId: 'demo-warga-1', loading: false),
+        );
+        addTearDown(authState.dispose);
+        final router = buildRouter(
+          authState,
+          initialLocation: Routes.loginCallback,
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+      },
+    );
   });
 }

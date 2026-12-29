@@ -5,7 +5,7 @@
 
 Aplikasi Flutter untuk melaporkan jalan rusak, lampu mati, dan sampah, lalu memantau penanganannya.
 
-**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Pembagian tugas: [PEMBAGIAN_TUGAS.md](PEMBAGIAN_TUGAS.md) · Tooling agent: [TOOLING.md](TOOLING.md) · Desain UI: [desain/README.md](desain/README.md)
+**Dokumen rancangan lengkap: [RANCANGAN.md](RANCANGAN.md)** · Setup Supabase live & Admin: [SETUP_SUPABASE.md](SETUP_SUPABASE.md) · Pembagian tugas: [PEMBAGIAN_TUGAS.md](PEMBAGIAN_TUGAS.md) · Tooling agent: [TOOLING.md](TOOLING.md) · Desain UI: [desain/README.md](desain/README.md)
 
 ---
 
@@ -66,10 +66,21 @@ dibangun**. Artefak hasil build bisa diunduh dari tab *Actions*.
 2. Jalankan migrasi berurutan di SQL Editor:
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_rls_and_guards.sql`
+   - `supabase/migrations/0003_storage_bucket.sql`
+   - `supabase/migrations/0004_oauth_profile_name.sql`
 3. Ambil **Project URL** dan **Publishable key** dari *Project Settings → API*.
 
 > **Penting:** setelah `0001` dan sebelum `0002`, tabel belum terlindungi RLS.
 > Jangan membuka akses publik di antara keduanya.
+
+#### Mengaktifkan Masuk dengan Google (opsional untuk Supabase live)
+
+1. Buka *Google Cloud Console → APIs & Services → Credentials* dan buat **OAuth 2.0 Client ID** (Web application) dengan *Authorized redirect URI*: `https://<proyek>.supabase.co/auth/v1/callback`.
+2. Di dasbor Supabase, buka *Authentication → Providers → Google*, aktifkan provider, lalu masukkan **Client ID** dan **Client Secret**.
+3. Di *Authentication → URL Configuration → Redirect URLs*, tambahkan:
+   - `id.ac.aspira.aspira://login-callback` (iOS, macOS, Android)
+   - URL origin web Anda (bila menjalankan target Web)
+4. Pada mode demo lokal (`--dart-define=ASPIRA_DEMO_MODE=true`), tombol **Lanjutkan dengan Google** otomatis masuk sebagai akun warga demo tanpa konfigurasi OAuth.
 
 ### 2. Jadikan diri Anda admin
 

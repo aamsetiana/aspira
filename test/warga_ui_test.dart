@@ -63,7 +63,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('112'), findsWidgets);
+      expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
       expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
     });
 

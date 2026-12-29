@@ -14,10 +14,8 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _BadgePill(
-      label: status.label,
-      color: StatusColors.forStatus(status),
-    );
+    final colors = AspiraThemeTokens.of(context).statusForReport(status);
+    return _BadgePill(label: status.label, colors: colors);
   }
 }
 
@@ -28,33 +26,27 @@ class AspirationStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _BadgePill(
-      label: status.label,
-      color: AspirationStatusColors.forStatus(status),
-    );
+    final colors = AspiraThemeTokens.of(context).statusForAspiration(status);
+    return _BadgePill(label: status.label, colors: colors);
   }
 }
 
 class _BadgePill extends StatelessWidget {
-  const _BadgePill({required this.label, required this.color});
+  const _BadgePill({required this.label, required this.colors});
 
   final String label;
-  final Color color;
+  final StatusPillColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = color.withValues(alpha: isDark ? 0.22 : 0.12);
-    final fg = isDark ? Color.lerp(color, Colors.white, 0.45)! : Color.lerp(color, Colors.black, 0.30)!;
-
     return Semantics(
       label: 'Status: $label',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: bg,
+          color: colors.bg,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color.withValues(alpha: isDark ? 0.38 : 0.22)),
+          border: Border.all(color: colors.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -62,7 +54,10 @@ class _BadgePill extends StatelessWidget {
             Container(
               width: 7,
               height: 7,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: colors.fg,
+                shape: BoxShape.circle,
+              ),
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -71,7 +66,7 @@ class _BadgePill extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: fg,
+                  color: colors.fg,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),

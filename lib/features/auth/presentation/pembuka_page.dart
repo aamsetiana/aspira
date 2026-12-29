@@ -6,6 +6,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
+import '../../../shared/widgets/widgets.dart';
+
 class PembukaPage extends StatefulWidget {
   const PembukaPage({super.key});
 
@@ -43,57 +46,66 @@ class _PembukaPageState extends State<PembukaPage>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = AspiraThemeTokens.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: FadeTransition(
-            opacity: _fade,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(20),
+      backgroundColor: Colors.transparent,
+      body: AspiraAmbientBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: FadeTransition(
+              opacity: _fade,
+              child: ScaleTransition(
+                scale: _scale,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 76,
+                        decoration: BoxDecoration(
+                          color: tokens.accentContainer,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: tokens.accent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.campaign_rounded,
+                          size: 38,
+                          color: tokens.onAccentContainer,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.campaign_rounded,
-                        size: 36,
-                        color: scheme.onPrimaryContainer,
+                      const SizedBox(height: 18),
+                      Text(
+                        'ASPIRA',
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                          color: tokens.accent,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'ASPIRA',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        color: scheme.primary,
+                      const SizedBox(height: 6),
+                      Text(
+                        'Lapor Warga dan Aspirasi',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: tokens.textMuted,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Lapor Warga dan Aspirasi',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: scheme.onSurfaceVariant,
+                      const SizedBox(height: 28),
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: tokens.accent,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 28),
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -14,6 +14,11 @@ enum UserRole {
 }
 
 extension UserRoleX on UserRole {
+  String get dbValue => switch (this) {
+    UserRole.warga => 'warga',
+    UserRole.admin => 'admin',
+  };
+
   String get label => switch (this) {
     UserRole.warga => 'Warga',
     UserRole.admin => 'Admin',
@@ -34,6 +39,14 @@ enum ReportStatus {
 }
 
 extension ReportStatusX on ReportStatus {
+  String get dbValue => switch (this) {
+    ReportStatus.menunggu => 'menunggu',
+    ReportStatus.diverifikasi => 'diverifikasi',
+    ReportStatus.diproses => 'diproses',
+    ReportStatus.selesai => 'selesai',
+    ReportStatus.ditolak => 'ditolak',
+  };
+
   String get label => switch (this) {
     ReportStatus.menunggu => 'Menunggu',
     ReportStatus.diverifikasi => 'Diverifikasi',
@@ -68,6 +81,12 @@ enum ReportCategory {
 }
 
 extension ReportCategoryX on ReportCategory {
+  String get dbValue => switch (this) {
+    ReportCategory.jalanRusak => 'jalan_rusak',
+    ReportCategory.lampuMati => 'lampu_mati',
+    ReportCategory.sampah => 'sampah',
+  };
+
   String get label => switch (this) {
     ReportCategory.jalanRusak => 'Jalan Rusak',
     ReportCategory.lampuMati => 'Lampu Mati',
@@ -88,6 +107,13 @@ enum PhotoKind {
   hasil,
 }
 
+extension PhotoKindX on PhotoKind {
+  String get dbValue => switch (this) {
+    PhotoKind.bukti => 'bukti',
+    PhotoKind.hasil => 'hasil',
+  };
+}
+
 enum AspirationStatus {
   @JsonValue('ditinjau')
   ditinjau,
@@ -98,6 +124,12 @@ enum AspirationStatus {
 }
 
 extension AspirationStatusX on AspirationStatus {
+  String get dbValue => switch (this) {
+    AspirationStatus.ditinjau => 'ditinjau',
+    AspirationStatus.diterima => 'diterima',
+    AspirationStatus.belumDapatDilaksanakan => 'belum_dapat_dilaksanakan',
+  };
+
   String get label => switch (this) {
     AspirationStatus.ditinjau => 'Ditinjau',
     AspirationStatus.diterima => 'Diterima',

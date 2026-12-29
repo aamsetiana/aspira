@@ -1,7 +1,7 @@
 // ============================================================================
 // ASPIRA — Kontrak ReportRepository & Stub Demo In-Memory
 // ----------------------------------------------------------------------------
-// Pemilik implementasi Supabase live: @aamsetiana (Issue #3)
+// Implementasi Supabase live: `supabase_report_repository.dart` (@aamsetiana, Issue #3)
 // Dipakai oleh: Beranda (#6), Riwayat/Detail (#7), Peta (#9),
 //               Form Lapor (#4), Kelola Laporan (#10), Modal Status (#5),
 //               Dasbor (#11).
@@ -9,14 +9,46 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/area_bounds.dart';
 import '../../../core/errors.dart';
 import '../../../core/result.dart';
+import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
 import '../../auth/data/auth_repository.dart';
+import 'supabase_report_repository.dart';
+
+/// Byte foto siap unggah (EXIF wajib dibersihkan sebelum dikirim ke Storage).
+class PhotoUploadItem {
+  const PhotoUploadItem({
+    required this.bytes,
+    this.localPath,
+    this.exifStripped = false,
+  });
+
+  final Uint8List bytes;
+  final String? localPath;
+  final bool exifStripped;
+}
+
+/// Hasil pembuatan laporan beserta status unggah foto agar retry tidak
+/// membuat laporan duplikat (RANCANGAN.md §6.2).
+class ReportCreationResult {
+  const ReportCreationResult({
+    required this.report,
+    this.failedPhotoIndices = const [],
+    this.photoErrorMessage,
+  });
+
+  final Report report;
+  final List<int> failedPhotoIndices;
+  final String? photoErrorMessage;
+
+  bool get hasFailedPhotos => failedPhotoIndices.isNotEmpty;
+}
 
 abstract interface class ReportRepository {
   Stream<List<Report>> watchReports({
@@ -40,6 +72,28 @@ abstract interface class ReportRepository {
     required String pelaporId,
   });
 
+  Future<Result<ReportCreationResult>> createReportWithPhotos(
+    CreateReportInput input, {
+    required String pelaporId,
+    List<PhotoUploadItem> photos = const [],
+  });
+
+  /// Mengunggah foto tambahan atau mengulang foto gagal tanpa membuat ulang laporan.
+  Future<Result<Report>> uploadReportPhotos({
+    required String reportId,
+    required List<PhotoUploadItem> photos,
+    PhotoKind kind = PhotoKind.bukti,
+  });
+
+  /// Memperbarui deskripsi/alamat laporan milik sendiri (hanya saat status `Menunggu`).
+  Future<Result<Report>> updateMyReport({
+    required String reportId,
+    required String deskripsi,
+    String? alamat,
+  });
+
+  Future<Result<void>> deleteReport(String reportId);
+
   Future<Result<Report>> toggleSupport({
     required String reportId,
     required String wargaId,
@@ -53,6 +107,7 @@ abstract interface class ReportRepository {
     required String adminId,
     String? catatan,
     List<String> hasilFotoPaths = const [],
+    List<PhotoUploadItem> hasilPhotos = const [],
   });
 }
 
@@ -402,6 +457,156 @@ class InMemoryReportRepository implements ReportRepository {
   }
 
   @override
+  Future<Result<ReportCreationResult>> createReportWithPhotos(
+    CreateReportInput input, {
+    required String pelaporId,
+    List<PhotoUploadItem> photos = const [],
+  }) async {
+    final effectivePaths = photos.isNotEmpty
+        ? [
+            for (var i = 0; i < photos.length; i++)
+              photos[i].localPath ?? 'demo/upload-$i.jpg',
+          ]
+        : input.fotoPaths;
+
+    final created = await createReport(
+      CreateReportInput(
+        kategori: input.kategori,
+        deskripsi: input.deskripsi,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        alamat: input.alamat,
+        patokan: input.patokan,
+        fotoPaths: effectivePaths,
+      ),
+      pelaporId: pelaporId,
+    );
+    return created.when(
+      success: (report) => Success(ReportCreationResult(report: report)),
+      failure: Failure.new,
+    );
+  }
+
+  @override
+  Future<Result<Report>> uploadReportPhotos({
+    required String reportId,
+    required List<PhotoUploadItem> photos,
+    PhotoKind kind = PhotoKind.bukti,
+  }) async {
+    final idx = _items.indexWhere((r) => r.id == reportId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.notFound,
+          message: 'Laporan tidak ditemukan.',
+          code: 'P0002',
+        ),
+      );
+    }
+    final current = _items[idx];
+    final existing = current.fotos.where((p) => p.jenis == kind).toList();
+    final maxAllowed = kind == PhotoKind.bukti ? 3 : 2;
+    if (existing.length + photos.length > maxAllowed) {
+      return Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message:
+              'Maksimal $maxAllowed foto berjenis ${kind.dbValue} per laporan.',
+          code: '23514',
+        ),
+      );
+    }
+    final now = DateTime.now();
+    final startUrutan = existing.isEmpty
+        ? 0
+        : existing.map((p) => p.urutan).reduce(math.max) + 1;
+    final added = [
+      for (var i = 0; i < photos.length; i++)
+        ReportPhoto(
+          id: '$reportId-${kind.dbValue}-${startUrutan + i}',
+          reportId: reportId,
+          jalurFile:
+              photos[i].localPath ?? 'demo/${kind.dbValue}-${startUrutan + i}.jpg',
+          jenis: kind,
+          urutan: startUrutan + i,
+          dibuatPada: now,
+        ),
+    ];
+    final updated = current.copyWith(
+      fotos: [...current.fotos, ...added],
+      diperbaruiPada: now,
+    );
+    _items[idx] = updated;
+    _emit();
+    return Success(updated);
+  }
+
+  @override
+  Future<Result<Report>> updateMyReport({
+    required String reportId,
+    required String deskripsi,
+    String? alamat,
+  }) async {
+    final cleanDesc = deskripsi.trim();
+    if (cleanDesc.length < 10) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Deskripsi laporan minimal 10 karakter.',
+          code: '23514',
+        ),
+      );
+    }
+    final idx = _items.indexWhere((r) => r.id == reportId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.notFound,
+          message: 'Laporan tidak ditemukan.',
+          code: 'P0002',
+        ),
+      );
+    }
+    final current = _items[idx];
+    if (current.status != ReportStatus.menunggu) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Laporan tidak dapat diubah karena statusnya sudah bukan Menunggu.',
+        ),
+      );
+    }
+    final updated = current.copyWith(
+      deskripsi: cleanDesc,
+      alamat: alamat ?? current.alamat,
+      diperbaruiPada: DateTime.now(),
+    );
+    _items[idx] = updated;
+    _emit();
+    return Success(updated);
+  }
+
+  @override
+  Future<Result<void>> deleteReport(String reportId) async {
+    final idx = _items.indexWhere((r) => r.id == reportId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Anda tidak memiliki izin untuk menghapus laporan ini atau data tidak ditemukan.',
+        ),
+      );
+    }
+    _items.removeAt(idx);
+    _emit();
+    return const Success(null);
+  }
+
+  @override
   Future<Result<Report>> toggleSupport({
     required String reportId,
     required String wargaId,
@@ -437,6 +642,7 @@ class InMemoryReportRepository implements ReportRepository {
     required String adminId,
     String? catatan,
     List<String> hasilFotoPaths = const [],
+    List<PhotoUploadItem> hasilPhotos = const [],
   }) async {
     final idx = _items.indexWhere((r) => r.id == reportId);
     if (idx < 0) {
@@ -472,10 +678,17 @@ class InMemoryReportRepository implements ReportRepository {
       );
     }
 
+    final effectiveHasilPaths = hasilPhotos.isNotEmpty
+        ? [
+            for (var i = 0; i < hasilPhotos.length; i++)
+              hasilPhotos[i].localPath ?? 'demo/hasil-$i.jpg',
+          ]
+        : hasilFotoPaths;
+
     final existingHasilCount =
         current.fotos.where((p) => p.jenis == PhotoKind.hasil).length;
     if (nextStatus == ReportStatus.selesai &&
-        existingHasilCount + hasilFotoPaths.length == 0) {
+        existingHasilCount + effectiveHasilPaths.length == 0) {
       return const Failure(
         AppError(
           kind: ErrorKind.validation,
@@ -488,11 +701,11 @@ class InMemoryReportRepository implements ReportRepository {
     final now = DateTime.now();
     final updatedPhotos = [
       ...current.fotos,
-      for (var i = 0; i < hasilFotoPaths.length; i++)
+      for (var i = 0; i < effectiveHasilPaths.length; i++)
         ReportPhoto(
           id: '$reportId-hasil-${existingHasilCount + i}',
           reportId: reportId,
-          jalurFile: hasilFotoPaths[i],
+          jalurFile: effectiveHasilPaths[i],
           jenis: PhotoKind.hasil,
           urutan: existingHasilCount + i,
           dibuatPada: now,
@@ -542,7 +755,12 @@ class InMemoryReportRepository implements ReportRepository {
 }
 
 final reportRepositoryProvider = Provider<ReportRepository>((ref) {
-  final repo = InMemoryReportRepository();
+  if (kDemoMode || !isSupabaseConfigured) {
+    final repo = InMemoryReportRepository();
+    ref.onDispose(repo.dispose);
+    return repo;
+  }
+  final repo = SupabaseReportRepository.fromClient(supabase);
   ref.onDispose(repo.dispose);
   return repo;
 });

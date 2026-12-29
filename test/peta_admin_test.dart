@@ -94,8 +94,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Kelola Laporan'), findsOneWidget);
-      expect(find.text('Ubah Status'), findsWidgets);
+      expect(find.text('Kelola laporan'), findsOneWidget);
+      expect(find.text('Ubah status'), findsWidgets);
     });
 
     testWidgets('DasborAdminPage tampilkan KPI & grafik tanpa overflow (${entry.key})',
@@ -106,8 +106,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Dasbor Admin'), findsOneWidget);
-      expect(find.text('Laporan per Kategori'), findsOneWidget);
-      expect(find.text('Ringkasan Status'), findsOneWidget);
+      expect(find.text('Laporan per kategori'), findsOneWidget);
     });
 
     testWidgets('KelolaAspirasiPage adaptif tanpa overflow (${entry.key})',
@@ -117,7 +116,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Kelola Aspirasi'), findsOneWidget);
+      expect(find.text('Kelola aspirasi'), findsOneWidget);
     });
   }
 
@@ -168,8 +167,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Admin Desa Cantilan'), findsOneWidget);
-    await tester.tap(find.text('Gelap'));
+    expect(find.text('Pengaturan panel'), findsOneWidget);
+    await tester.tap(find.text('Ganti mode tampilan'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -187,8 +186,8 @@ void main() {
       find.byType(TextField).last,
       'Usulan diterima dan masuk agenda minggu depan.',
     );
-    await tester.ensureVisible(find.text('Simpan Tanggapan'));
-    await tester.tap(find.text('Simpan Tanggapan'));
+    await tester.ensureVisible(find.text('Simpan tanggapan'));
+    await tester.tap(find.text('Simpan tanggapan'));
     await tester.pumpAndSettle();
 
     expect(find.text('Tanggapan aspirasi berhasil disimpan.'), findsOneWidget);

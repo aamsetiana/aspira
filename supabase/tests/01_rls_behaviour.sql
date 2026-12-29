@@ -366,3 +366,19 @@ select test.assert('admin bisa menanggapi aspirasi',
   $$));
 
 reset role;
+
+-- ── 35 · Trigger profil OAuth Google mengambil full_name & tetap peran warga ─
+insert into auth.users (id, email, raw_user_meta_data)
+values (
+  '99999999-9999-9999-9999-999999999999',
+  'budi.google@gmail.com',
+  '{"full_name": "Budi Google", "role": "admin"}'::jsonb
+);
+
+select test.assert('OAuth Google memakai full_name dan tetap berperan warga',
+  exists (
+    select 1 from profiles
+    where id = '99999999-9999-9999-9999-999999999999'
+      and nama = 'Budi Google'
+      and peran = 'warga'
+  ));

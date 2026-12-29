@@ -24,6 +24,13 @@ const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const String _supabasePublishableKey =
     String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
+/// URL callback OAuth native (iOS, macOS, Android, desktop).
+/// Pada Web, redirect otomatis kembali ke origin browser saat ini.
+const String kOAuthRedirectUrl = String.fromEnvironment(
+  'ASPIRA_OAUTH_REDIRECT_URL',
+  defaultValue: 'id.ac.aspira.aspira://login-callback',
+);
+
 /// Aktifkan mode demo lokal tanpa proyek Supabase live:
 ///   flutter run --dart-define=ASPIRA_DEMO_MODE=true
 const bool kDemoMode = bool.fromEnvironment('ASPIRA_DEMO_MODE');
@@ -52,6 +59,7 @@ Future<void> initSupabase() async {
     url: _supabaseUrl,
     publishableKey: _supabasePublishableKey,
     authOptions: FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.pkce,
       localStorage: kIsWeb ? null : const SecureSessionStorage(),
     ),
   );

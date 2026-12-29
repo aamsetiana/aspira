@@ -1,22 +1,18 @@
 // ============================================================================
-// ASPIRA — Kelola Laporan Admin (Pemilik: @lesmanafadel, Issue #10)
+// ASPIRA — Kelola Laporan Admin (selaras FigCraft 04 · Layar Admin)
 // ----------------------------------------------------------------------------
-// Selaras dengan desain FigCraft `04 · Layar Admin — 2 · Kelola laporan` &
-// RANCANGAN.md §7.2:
-//   - Layar lebar (>= 840 px): tabel dengan kolom Pelapor (disamarkan),
-//     Kategori, Lokasi, Status, Waktu, Aksi di dalam wadah kaca.
-//   - Layar < 840 px: daftar kartu kaca dengan informasi & aksi lengkap.
+// Seluruh data berasal langsung dari `reportsListProvider`.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/breakpoints.dart';
+import '../../../app/theme.dart';
 import '../../../shared/models/models.dart';
-import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../reports/data/report_repository.dart';
-import '../../reports/presentation/widgets/warga_glass_ui.dart';
+import 'widgets/admin_ui.dart';
 import 'widgets/ubah_status_dialog.dart';
 
 class KelolaLaporanPage extends ConsumerStatefulWidget {
@@ -27,10 +23,9 @@ class KelolaLaporanPage extends ConsumerStatefulWidget {
 }
 
 class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-  ReportStatus? _selectedStatus;
-  ReportCategory? _selectedCategory;
+  final _searchController = TextEditingController();
+  ReportStatus? _statusFilter;
+  ReportCategory? _categoryFilter;
 
   @override
   void dispose() {
@@ -39,32 +34,35 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
   }
 
   List<Report> _applyFilters(List<Report> all) {
-    final q = _query.trim().toLowerCase();
+    final query = _searchController.text.trim().toLowerCase();
     return all.where((r) {
-      if (_selectedStatus != null && r.status != _selectedStatus) return false;
-      if (_selectedCategory != null && r.kategori != _selectedCategory) {
+      if (_statusFilter != null && r.status != _statusFilter) return false;
+      if (_categoryFilter != null && r.kategori != _categoryFilter) {
         return false;
       }
-      if (q.isEmpty) return true;
-      final kode = (r.kode ?? r.id).toLowerCase();
-      final pelapor = (r.pelaporDisamarkan ?? 'warga').toLowerCase();
-      final alamat = (r.alamat ?? '').toLowerCase();
-      final deskripsi = r.deskripsi.toLowerCase();
-      return kode.contains(q) ||
-          pelapor.contains(q) ||
-          alamat.contains(q) ||
-          deskripsi.contains(q);
+      if (query.isEmpty) return true;
+      final hay = [
+        r.kode ?? '',
+        r.id,
+        r.kategori.label,
+        r.deskripsi,
+        r.alamat ?? '',
+        r.pelaporDisamarkan ?? '',
+      ].join(' ').toLowerCase();
+      return hay.contains(query);
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
     final reportsAsync = ref.watch(reportsListProvider);
-    final p = WargaPalette.of(context);
+    final compactWindow = MediaQuery.sizeOf(context).width < kBreakpointMedium;
+    final bottomPad = adminBottomPadding(context);
 
     return Scaffold(
-      backgroundColor: p.background,
-      body: WargaAmbientBackdrop(
+      backgroundColor: Colors.transparent,
+      body: AspiraAmbientBackdrop(
         child: SafeArea(
           bottom: false,
           child: reportsAsync.when(
@@ -76,99 +74,240 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
             ),
             data: (allReports) {
               final filtered = _applyFilters(allReports);
-              final pendingCount = allReports
+              final waitingCount = allReports
                   .where((r) => r.status == ReportStatus.menunggu)
                   .length;
+              Report? firstEditable;
+              for (final r in filtered) {
+                if (!r.status.isFinal) {
+                  firstEditable = r;
+                  break;
+                }
+              }
 
-              return ResponsiveBuilder(
-                builder: (context, size) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                        child: Row(
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 760;
+                  final hPad = compactWindow ? 16.0 : 24.0;
+
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, bottomPad),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            AdminPageHeader(
+                              title: 'Kelola laporan',
+                              subtitle:
+                                  '${allReports.length} laporan masuk · $waitingCount menunggu verifikasi',
+                              compact: compactWindow,
+                            ),
+                            if (compactWindow) ...[
+                              const SizedBox(height: 16),
+                              const AdminCompactTabBar(
+                                active: AdminCompactTab.laporan,
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            TextField(
+                              controller: _searchController,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText:
+                                    'Cari kode, deskripsi, atau alamat laporan',
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: BorderSide(
+                                    color: tokens.glassBorder,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: BorderSide(
+                                    color: tokens.glassBorder,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: BorderSide(
+                                    color: tokens.accent,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                suffixIcon: _searchController.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Hapus pencarian',
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() {});
+                                        },
+                                        icon: const Icon(Icons.close_rounded),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            if (wide)
+                              Row(
                                 children: [
-                                  Text(
-                                    'Kelola Laporan',
-                                    style: TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.textPrimary,
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: _StatusFilterRow(
+                                        selected: _statusFilter,
+                                        onSelect: (s) =>
+                                            setState(() => _statusFilter = s),
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${allReports.length} laporan masuk · $pendingCount menunggu verifikasi',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: p.textMuted,
+                                  const SizedBox(width: 12),
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      shape: const StadiumBorder(),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                      ),
                                     ),
+                                    onPressed: firstEditable == null
+                                        ? null
+                                        : () => showUbahStatusDialog(
+                                            context,
+                                            report: firstEditable!,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Ubah status'),
                                   ),
+                                ],
+                              )
+                            else
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: _StatusFilterRow(
+                                  selected: _statusFilter,
+                                  onSelect: (s) =>
+                                      setState(() => _statusFilter = s),
+                                ),
+                              ),
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  AdminFilterPill(
+                                    label: 'Semua kategori',
+                                    selected: _categoryFilter == null,
+                                    onTap: () =>
+                                        setState(() => _categoryFilter = null),
+                                  ),
+                                  for (final category in ReportCategory.values)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: AdminFilterPill(
+                                        label: category.label,
+                                        selected: _categoryFilter == category,
+                                        onTap: () => setState(
+                                          () => _categoryFilter = category,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
-                            WargaGlassIconButton(
-                              icon: p.isDark
-                                  ? Icons.light_mode_outlined
-                                  : Icons.dark_mode_outlined,
-                              tooltip: 'Ganti mode tema',
-                              onPressed: () => ref
-                                  .read(themeModeProvider.notifier)
-                                  .toggleLightDark(),
-                            ),
-                            const SizedBox(width: 8),
-                            WargaGlassIconButton(
-                              icon: Icons.refresh_rounded,
-                              tooltip: 'Muat ulang laporan',
-                              onPressed: () =>
-                                  ref.invalidate(reportsListProvider),
+                            const SizedBox(height: 18),
+                            if (filtered.isEmpty)
+                              AspiraGlassCard(
+                                borderRadius: 28,
+                                child: EmptyStateView(
+                                  icon: Icons.assignment_outlined,
+                                  title: allReports.isEmpty
+                                      ? 'Belum ada laporan masuk'
+                                      : 'Tidak ada laporan yang cocok dengan filter',
+                                  message: allReports.isEmpty
+                                      ? 'Laporan warga yang baru dikirim akan langsung tampil di halaman ini.'
+                                      : 'Coba ubah kata kunci pencarian atau pilih filter lain.',
+                                ),
+                              )
+                            else if (wide)
+                              AdminReportTable(
+                                reports: filtered,
+                                onAction: (report) => showUbahStatusDialog(
+                                  context,
+                                  report: report,
+                                ),
+                              )
+                            else
+                              Column(
+                                children: [
+                                  for (var i = 0; i < filtered.length; i++)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: AdminCompactReportCard(
+                                        report: filtered[i],
+                                        highlight: i == 0,
+                                        onAction: () => showUbahStatusDialog(
+                                          context,
+                                          report: filtered[i],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            const SizedBox(height: 16),
+                            AspiraGlassCard(
+                              borderRadius: 20,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Pastikan foto hasil perbaikan diunggah sebelum mengubah status menjadi Selesai.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: tokens.textMuted,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                  if (wide && firstEditable != null) ...[
+                                    const SizedBox(width: 12),
+                                    TextButton.icon(
+                                      onPressed: () => showUbahStatusDialog(
+                                        context,
+                                        report: firstEditable!,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 16,
+                                      ),
+                                      iconAlignment: IconAlignment.end,
+                                      label: const Text('Buka modal'),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      _FilterHeader(
-                        searchController: _searchController,
-                        onQueryChanged: (val) => setState(() => _query = val),
-                        selectedStatus: _selectedStatus,
-                        onStatusChanged: (s) =>
-                            setState(() => _selectedStatus = s),
-                        selectedCategory: _selectedCategory,
-                        onCategoryChanged: (c) =>
-                            setState(() => _selectedCategory = c),
-                        totalCount: allReports.length,
-                        filteredCount: filtered.length,
-                      ),
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? EmptyStateView(
-                                icon: Icons.assignment_outlined,
-                                title: 'Tidak ada laporan cocok',
-                                message:
-                                    'Ubah kata kunci pencarian atau filter status/kategori.',
-                                action: OutlinedButton.icon(
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() {
-                                      _query = '';
-                                      _selectedStatus = null;
-                                      _selectedCategory = null;
-                                    });
-                                  },
-                                  icon:
-                                      const Icon(Icons.filter_alt_off_rounded),
-                                  label: const Text('Reset Filter'),
-                                ),
-                              )
-                            : size.isExpanded
-                            ? _DesktopReportTable(reports: filtered)
-                            : _MobileReportList(reports: filtered),
-                      ),
-                    ],
+                    ),
                   );
                 },
               );
@@ -180,440 +319,36 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
   }
 }
 
-class _FilterHeader extends StatelessWidget {
-  const _FilterHeader({
-    required this.searchController,
-    required this.onQueryChanged,
-    required this.selectedStatus,
-    required this.onStatusChanged,
-    required this.selectedCategory,
-    required this.onCategoryChanged,
-    required this.totalCount,
-    required this.filteredCount,
-  });
-
-  final TextEditingController searchController;
-  final ValueChanged<String> onQueryChanged;
-  final ReportStatus? selectedStatus;
-  final ValueChanged<ReportStatus?> onStatusChanged;
-  final ReportCategory? selectedCategory;
-  final ValueChanged<ReportCategory?> onCategoryChanged;
-  final int totalCount;
-  final int filteredCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: searchController,
-                  onChanged: onQueryChanged,
-                  decoration: InputDecoration(
-                    hintText: 'Cari kode, pelapor, atau lokasi...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    filled: true,
-                    fillColor: p.glass,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: p.glassBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: p.glassBorder),
-                    ),
-                    suffixIcon: searchController.text.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Hapus pencarian',
-                            onPressed: () {
-                              searchController.clear();
-                              onQueryChanged('');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          )
-                        : null,
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                '$filteredCount / $totalCount laporan',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: p.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _GlassFilterPill(
-                  label: 'Semua',
-                  selected: selectedStatus == null,
-                  onTap: () => onStatusChanged(null),
-                ),
-                const SizedBox(width: 8),
-                for (final status in ReportStatus.values) ...[
-                  _GlassFilterPill(
-                    label: status.label,
-                    selected: selectedStatus == status,
-                    onTap: () => onStatusChanged(
-                      selectedStatus == status ? null : status,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _GlassFilterPill(
-                  label: 'Semua Kategori',
-                  selected: selectedCategory == null,
-                  onTap: () => onCategoryChanged(null),
-                ),
-                const SizedBox(width: 8),
-                for (final cat in ReportCategory.values) ...[
-                  _GlassFilterPill(
-                    label: cat.label,
-                    selected: selectedCategory == cat,
-                    onTap: () => onCategoryChanged(
-                      selectedCategory == cat ? null : cat,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlassFilterPill extends StatelessWidget {
-  const _GlassFilterPill({
-    required this.label,
+class _StatusFilterRow extends StatelessWidget {
+  const _StatusFilterRow({
     required this.selected,
-    required this.onTap,
+    required this.onSelect,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final ReportStatus? selected;
+  final ValueChanged<ReportStatus?> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return Material(
-      color: selected ? p.accent : p.glass,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: selected ? p.accent : p.glassBorder),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? p.onAccent : p.textPrimary,
-                ),
-              ),
-            ),
-          ),
+    final tokens = AspiraThemeTokens.of(context);
+    return Row(
+      children: [
+        AdminFilterPill(
+          label: 'Semua',
+          selected: selected == null,
+          onTap: () => onSelect(null),
         ),
-      ),
-    );
-  }
-}
-
-class _DesktopReportTable extends StatelessWidget {
-  const _DesktopReportTable({required this.reports});
-
-  final List<Report> reports;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          WargaGlassCard(
-            borderRadius: 24,
-            padding: const EdgeInsets.all(8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: MediaQuery.sizeOf(context).width - 320,
-                ),
-                child: DataTable(
-                  headingRowColor: WidgetStatePropertyAll(p.glassStrong),
-                  dividerThickness: 0.7,
-                  dataRowMinHeight: 60,
-                  dataRowMaxHeight: 72,
-                  columns: [
-                    DataColumn(
-                      label: Text(
-                        'Pelapor',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'Kategori',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'Lokasi',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'Status',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'Waktu',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'Aksi',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: p.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                  rows: [
-                    for (final r in reports)
-                      DataRow(
-                        cells: [
-                          DataCell(
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  r.pelaporDisamarkan ?? 'Warga',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                    color: p.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  r.kode ?? r.id,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: p.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DataCell(
-                            Text(
-                              r.kategori.label,
-                              style: TextStyle(color: p.textPrimary),
-                            ),
-                          ),
-                          DataCell(
-                            SizedBox(
-                              width: 220,
-                              child: Text(
-                                r.alamat ??
-                                    '${r.latitude.toStringAsFixed(4)}, ${r.longitude.toStringAsFixed(4)}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: p.textPrimary),
-                              ),
-                            ),
-                          ),
-                          DataCell(StatusBadge(status: r.status)),
-                          DataCell(
-                            Text(
-                              _formatTanggal(r.dibuatPada),
-                              style: TextStyle(color: p.textMuted),
-                            ),
-                          ),
-                          DataCell(
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  showUbahStatusDialog(context, report: r),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: p.glassBorder),
-                                shape: const StadiumBorder(),
-                              ),
-                              icon: const Icon(Icons.edit_note_rounded,
-                                  size: 18),
-                              label: const Text('Ubah Status'),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
+        for (final status in ReportStatus.values)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: AdminFilterPill(
+              label: status.label,
+              selected: selected == status,
+              dotColor: tokens.statusForReport(status).fg,
+              onTap: () => onSelect(status),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(Icons.info_outline_rounded, size: 16, color: p.textMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Pastikan foto hasil perbaikan diunggah sebelum mengubah status menjadi Selesai.',
-                  style: TextStyle(fontSize: 12, color: p.textMuted),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
-}
-
-class _MobileReportList extends StatelessWidget {
-  const _MobileReportList({required this.reports});
-
-  final List<Report> reports;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      itemCount: reports.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, i) {
-        final r = reports[i];
-        return WargaGlassCard(
-          borderRadius: 20,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${r.kode ?? r.id} · ${r.kategori.label}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  StatusBadge(status: r.status),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Pelapor: ${r.pelaporDisamarkan ?? 'Warga'} · ${_formatTanggal(r.dibuatPada)}',
-                style: TextStyle(fontSize: 12, color: p.textMuted),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                r.alamat ??
-                    '${r.latitude.toStringAsFixed(5)}, ${r.longitude.toStringAsFixed(5)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: p.textPrimary),
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  onPressed: () => showUbahStatusDialog(context, report: r),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.accentContainer,
-                    foregroundColor: p.onAccentContainer,
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Ubah Status'),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-const List<String> _bulanId = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
-
-String _formatTanggal(DateTime dt) {
-  final local = dt.toLocal();
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '${local.day} ${_bulanId[local.month - 1]} ${local.year}, $hh:$mm';
 }

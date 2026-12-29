@@ -1,14 +1,10 @@
 // ============================================================================
-// ASPIRA — Dasbor Ringkasan Grafik Admin (Pemilik: @lesmanafadel, Issue #11)
+// ASPIRA — Dasbor Admin (selaras FigCraft 04 · Layar Admin)
 // ----------------------------------------------------------------------------
-// Selaras dengan desain FigCraft `04 · Layar Admin — 1 · Dasbor`:
-// Obsidian Plum / Pearl Mauve Glass, kartu KPI sorotan kaca mawar, grafik
-// batang ber-track kaca, distribusi status berlabel teks, & pratinjau tabel.
+// Seluruh metrik, grafik kategori, distribusi status, dan tabel/kartu laporan
+// berasal langsung dari `reportsListProvider` & `aspirationsListProvider`.
 // ============================================================================
 
-import 'dart:math' as math;
-
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,11 +13,10 @@ import '../../../app/breakpoints.dart';
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../shared/models/models.dart';
-import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../aspirations/data/aspiration_repository.dart';
 import '../../reports/data/report_repository.dart';
-import '../../reports/presentation/widgets/warga_glass_ui.dart';
+import 'widgets/admin_ui.dart';
 import 'widgets/ubah_status_dialog.dart';
 
 class DasborAdminPage extends ConsumerWidget {
@@ -29,20 +24,21 @@ class DasborAdminPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = AspiraThemeTokens.of(context);
     final reportsAsync = ref.watch(reportsListProvider);
     final aspirationsAsync = ref.watch(
       aspirationsListProvider(AspirationSort.terbaru),
     );
-    final p = WargaPalette.of(context);
+    final compactWindow = MediaQuery.sizeOf(context).width < kBreakpointMedium;
+    final bottomPad = adminBottomPadding(context);
 
     return Scaffold(
-      backgroundColor: p.background,
-      body: WargaAmbientBackdrop(
+      backgroundColor: Colors.transparent,
+      body: AspiraAmbientBackdrop(
         child: SafeArea(
           bottom: false,
           child: reportsAsync.when(
-            loading: () =>
-                const LoadingView(message: 'Memuat ringkasan dasbor...'),
+            loading: () => const LoadingView(message: 'Memuat data dasbor...'),
             error: (e, _) => ErrorRetryView(
               message: 'Gagal memuat dasbor: $e',
               onRetry: () => ref.invalidate(reportsListProvider),
@@ -50,75 +46,164 @@ class DasborAdminPage extends ConsumerWidget {
             data: (reports) {
               final aspirations =
                   aspirationsAsync.value ?? const <Aspiration>[];
-              final menungguList = reports
+              final waiting = reports
                   .where((r) => r.status == ReportStatus.menunggu)
-                  .toList();
-              final diprosesCount = reports
+                  .length;
+              final active = reports
                   .where(
                     (r) =>
                         r.status == ReportStatus.diverifikasi ||
                         r.status == ReportStatus.diproses,
                   )
                   .length;
-              final selesaiCount =
-                  reports.where((r) => r.status == ReportStatus.selesai).length;
-              final ditinjauAspirations = aspirations
-                  .where((a) => a.status == AspirationStatus.ditinjau)
+              final done = reports
+                  .where((r) => r.status == ReportStatus.selesai)
                   .length;
+              final donePercent = reports.isEmpty
+                  ? 0
+                  : ((done / reports.length) * 100).round();
+              final recent = reports.take(5).toList();
 
-              return ResponsiveBuilder(
-                builder: (context, size) {
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                    children: [
-                      _AdminHeader(
-                        title: 'Dasbor Admin',
-                        subtitle:
-                            'Ringkasan laporan warga · ${reports.length} laporan masuk',
-                        onRefresh: () {
-                          ref.invalidate(reportsListProvider);
-                          ref.invalidate(
-                            aspirationsListProvider(AspirationSort.terbaru),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 18),
-                      _KpiGrid(
-                        size: size,
-                        totalReports: reports.length,
-                        menungguCount: menungguList.length,
-                        diprosesCount: diprosesCount,
-                        selesaiCount: selesaiCount,
-                        totalAspirations: aspirations.length,
-                        ditinjauAspirations: ditinjauAspirations,
-                      ),
-                      const SizedBox(height: 16),
-                      if (size.useWideLayout)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 760;
+                  final hPad = compactWindow ? 16.0 : 24.0;
+
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, bottomPad),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              flex: 3,
-                              child: _CategoryBarChartCard(reports: reports),
+                            AdminPageHeader(
+                              title: 'Dasbor Admin',
+                              subtitle:
+                                  'Ringkasan laporan warga · ${reports.length} total laporan',
+                              compact: compactWindow,
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              flex: 2,
-                              child: _StatusBreakdownCard(reports: reports),
+                            const SizedBox(height: 20),
+                            _KpiGrid(
+                              wide: wide,
+                              total: reports.length,
+                              waiting: waiting,
+                              active: active,
+                              done: done,
+                              donePercent: donePercent,
+                              onOpenReports: () =>
+                                  GoRouter.maybeOf(
+                                    context,
+                                  )?.go(Routes.adminLaporan),
                             ),
+                            const SizedBox(height: 20),
+                            if (wide)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 6,
+                                    child: _CategoryBarChartCard(
+                                      reports: reports,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 20),
+                                  Expanded(
+                                    flex: 5,
+                                    child: _StatusDistributionCard(
+                                      reports: reports,
+                                      aspirationCount: aspirations.length,
+                                      onManageAspirations: () =>
+                                          GoRouter.maybeOf(
+                                            context,
+                                          )?.go(Routes.adminAspirasi),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              _CategoryBarChartCard(reports: reports),
+                              const SizedBox(height: 16),
+                              _StatusDistributionCard(
+                                reports: reports,
+                                aspirationCount: aspirations.length,
+                                onManageAspirations: () =>
+                                    GoRouter.maybeOf(
+                                      context,
+                                    )?.go(Routes.adminAspirasi),
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Laporan terbaru',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: () => GoRouter.maybeOf(
+                                    context,
+                                  )?.go(Routes.adminLaporan),
+                                  icon: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 16,
+                                  ),
+                                  iconAlignment: IconAlignment.end,
+                                  label: const Text('Kelola semua'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (recent.isEmpty)
+                              const AspiraGlassCard(
+                                borderRadius: 28,
+                                child: EmptyStateView(
+                                  icon: Icons.inbox_outlined,
+                                  title: 'Belum ada laporan masuk',
+                                  message:
+                                      'Laporan warga yang baru dikirim akan langsung tampil di sini.',
+                                ),
+                              )
+                            else if (wide)
+                              AdminReportTable(
+                                reports: recent,
+                                onAction: (report) => showUbahStatusDialog(
+                                  context,
+                                  report: report,
+                                ),
+                              )
+                            else
+                              Column(
+                                children: [
+                                  for (var i = 0; i < recent.length; i++)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: AdminCompactReportCard(
+                                        report: recent[i],
+                                        highlight: i == 0,
+                                        onAction: () => showUbahStatusDialog(
+                                          context,
+                                          report: recent[i],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                           ],
-                        )
-                      else ...[
-                        _CategoryBarChartCard(reports: reports),
-                        const SizedBox(height: 16),
-                        _StatusBreakdownCard(reports: reports),
-                      ],
-                      const SizedBox(height: 16),
-                      _PendingReportsCard(
-                        pendingReports: menungguList,
-                        onViewAll: () => context.go(Routes.adminLaporan),
+                        ),
                       ),
-                    ],
+                    ),
                   );
                 },
               );
@@ -130,200 +215,196 @@ class DasborAdminPage extends ConsumerWidget {
   }
 }
 
-class _AdminHeader extends ConsumerWidget {
-  const _AdminHeader({
-    required this.title,
-    required this.subtitle,
-    required this.onRefresh,
+class _KpiGrid extends StatelessWidget {
+  const _KpiGrid({
+    required this.wide,
+    required this.total,
+    required this.waiting,
+    required this.active,
+    required this.done,
+    required this.donePercent,
+    required this.onOpenReports,
   });
 
-  final String title;
-  final String subtitle;
-  final VoidCallback onRefresh;
+  final bool wide;
+  final int total;
+  final int waiting;
+  final int active;
+  final int done;
+  final int donePercent;
+  final VoidCallback onOpenReports;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = WargaPalette.of(context);
-    return Row(
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final cards = [
+      _KpiCard(
+        label: 'Total Laporan',
+        value: '$total',
+        sub: 'Semua status',
+        icon: Icons.layers_rounded,
+        iconColor: tokens.accent,
+        iconBg: tokens.accentContainer,
+        hero: true,
+        onTap: onOpenReports,
+      ),
+      _KpiCard(
+        label: 'Menunggu',
+        value: '$waiting',
+        sub: 'Perlu verifikasi',
+        icon: Icons.schedule_rounded,
+        iconColor: tokens.statusMenunggu.fg,
+        iconBg: tokens.statusMenunggu.bg,
+      ),
+      _KpiCard(
+        label: 'Diproses',
+        value: '$active',
+        sub: 'Sedang dikerjakan',
+        icon: Icons.sync_rounded,
+        iconColor: tokens.statusDiproses.fg,
+        iconBg: tokens.statusDiproses.bg,
+      ),
+      _KpiCard(
+        label: 'Selesai',
+        value: '$done',
+        sub: '$donePercent% tuntas',
+        icon: Icons.check_rounded,
+        iconColor: tokens.statusSelesai.fg,
+        iconBg: tokens.statusSelesai.bg,
+      ),
+    ];
+
+    if (wide) {
+      return Row(
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i > 0) const SizedBox(width: 14),
+            Expanded(child: cards[i]),
+          ],
+        ],
+      );
+    }
+
+    return Column(
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: p.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(fontSize: 13, color: p.textMuted),
-              ),
-            ],
-          ),
+        Row(
+          children: [
+            Expanded(child: cards[0]),
+            const SizedBox(width: 12),
+            Expanded(child: cards[1]),
+          ],
         ),
-        WargaGlassIconButton(
-          icon: p.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-          tooltip: 'Ganti mode tema',
-          onPressed: () =>
-              ref.read(themeModeProvider.notifier).toggleLightDark(),
-        ),
-        const SizedBox(width: 8),
-        WargaGlassIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: 'Muat ulang dasbor',
-          onPressed: onRefresh,
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: cards[2]),
+            const SizedBox(width: 12),
+            Expanded(child: cards[3]),
+          ],
         ),
       ],
     );
   }
 }
 
-class _KpiGrid extends StatelessWidget {
-  const _KpiGrid({
-    required this.size,
-    required this.totalReports,
-    required this.menungguCount,
-    required this.diprosesCount,
-    required this.selesaiCount,
-    required this.totalAspirations,
-    required this.ditinjauAspirations,
-  });
-
-  final WindowSize size;
-  final int totalReports;
-  final int menungguCount;
-  final int diprosesCount;
-  final int selesaiCount;
-  final int totalAspirations;
-  final int ditinjauAspirations;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    final items = [
-      _KpiItem(
-        label: 'Laporan masuk',
-        value: '$totalReports',
-        subtitle: 'Semua kategori',
-        icon: Icons.trending_up_rounded,
-        color: p.accent,
-        roseHighlight: true,
-      ),
-      _KpiItem(
-        label: 'Menunggu',
-        value: '$menungguCount',
-        subtitle: 'perlu verifikasi',
-        icon: Icons.hourglass_top_rounded,
-        color: StatusColors.menunggu,
-      ),
-      _KpiItem(
-        label: 'Diproses',
-        value: '$diprosesCount',
-        subtitle: 'sedang dikerjakan',
-        icon: Icons.engineering_outlined,
-        color: StatusColors.diproses,
-      ),
-      _KpiItem(
-        label: 'Selesai',
-        value: '$selesaiCount',
-        subtitle: '$totalAspirations aspirasi ($ditinjauAspirations ditinjau)',
-        icon: Icons.check_circle_rounded,
-        color: StatusColors.selesai,
-      ),
-    ];
-
-    final crossAxisCount = switch (size) {
-      WindowSize.compact => 2,
-      WindowSize.medium => 2,
-      WindowSize.expanded => 4,
-    };
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        mainAxisExtent: 146,
-      ),
-      itemBuilder: (context, i) => _KpiCard(item: items[i]),
-    );
-  }
-}
-
-class _KpiItem {
-  const _KpiItem({
+class _KpiCard extends StatelessWidget {
+  const _KpiCard({
     required this.label,
     required this.value,
-    required this.subtitle,
+    required this.sub,
     required this.icon,
-    required this.color,
-    this.roseHighlight = false,
+    required this.iconColor,
+    required this.iconBg,
+    this.hero = false,
+    this.onTap,
   });
 
   final String label;
   final String value;
-  final String subtitle;
+  final String sub;
   final IconData icon;
-  final Color color;
-  final bool roseHighlight;
-}
-
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.item});
-
-  final _KpiItem item;
+  final Color iconColor;
+  final Color iconBg;
+  final bool hero;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return WargaGlassCard(
-      roseTint: item.roseHighlight,
-      borderRadius: 22,
-      padding: const EdgeInsets.all(14),
+    final tokens = AspiraThemeTokens.of(context);
+    return AspiraGlassCard(
+      roseTint: hero,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: p.textMuted,
-                  ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: iconBg,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 14, color: iconColor),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Icon(item.icon, size: 20, color: item.color),
+              if (hero)
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: tokens.accent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: tokens.onAccent,
+                  ),
+                ),
             ],
           ),
+          const SizedBox(height: 12),
           Text(
-            item.value,
+            value,
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w700,
-              color: p.textPrimary,
+              height: 1.1,
+              color: tokens.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+          const SizedBox(height: 4),
           Text(
-            item.subtitle,
+            sub,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              color: p.textMuted,
+              color: tokens.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -339,149 +420,106 @@ class _CategoryBarChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    final counts = [
-      reports.where((r) => r.kategori == ReportCategory.jalanRusak).length,
-      reports.where((r) => r.kategori == ReportCategory.lampuMati).length,
-      reports.where((r) => r.kategori == ReportCategory.sampah).length,
-    ];
-    final maxCount = counts.fold<int>(0, math.max);
-    final maxY = math.max(4, maxCount + 1).toDouble();
+    final tokens = AspiraThemeTokens.of(context);
+    final counts = {
+      for (final cat in ReportCategory.values)
+        cat: reports.where((r) => r.kategori == cat).length,
+    };
+    final maxCount = counts.values.fold<int>(
+      1,
+      (prev, curr) => curr > prev ? curr : prev,
+    );
 
-    return WargaGlassCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.all(18),
+    return AspiraGlassCard(
+      borderRadius: 28,
+      padding: const EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Laporan per Kategori',
+                  'Laporan per kategori',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.textPrimary,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 'Total ${reports.length} laporan',
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.textMuted,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.textMuted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 210,
-            child: BarChart(
-              BarChartData(
-                maxY: maxY,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: 1,
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: p.glassBorder,
-                    strokeWidth: 1,
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                titlesData: FlTitlesData(
-                  topTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      getTitlesWidget: (val, meta) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= counts.length) {
-                          return const SizedBox.shrink();
-                        }
-                        return SideTitleWidget(
-                          meta: meta,
-                          child: Text(
-                            '${counts[idx]}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: p.textPrimary,
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final cat in ReportCategory.values)
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${counts[cat]}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 40,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceVariant,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        alignment: Alignment.bottomCenter,
+                        child: AnimatedFractionallySizedBox(
+                          duration: const Duration(milliseconds: 360),
+                          curve: Curves.easeOutCubic,
+                          heightFactor: reports.isEmpty || counts[cat] == 0
+                              ? 0.0
+                              : (counts[cat]! / maxCount).clamp(0.12, 1.0),
+                          widthFactor: 1.0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tokens.accent,
+                              borderRadius: BorderRadius.circular(20),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  rightTitles: const AxisTitles(),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 32,
-                      interval: 1,
-                      getTitlesWidget: (val, meta) {
-                        if (val % 1 != 0) return const SizedBox.shrink();
-                        return SideTitleWidget(
-                          meta: meta,
-                          child: Text(
-                            '${val.toInt()}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: p.textMuted,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 34,
-                      getTitlesWidget: (val, meta) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= ReportCategory.values.length) {
-                          return const SizedBox.shrink();
-                        }
-                        return SideTitleWidget(
-                          meta: meta,
-                          child: Text(
-                            ReportCategory.values[idx].shortLabel,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                barGroups: [
-                  for (var i = 0; i < counts.length; i++)
-                    BarChartGroupData(
-                      x: i,
-                      barRods: [
-                        BarChartRodData(
-                          toY: counts[i].toDouble(),
-                          width: 26,
-                          color: p.accent,
-                          borderRadius: BorderRadius.circular(999),
-                          backDrawRodData: BackgroundBarChartRodData(
-                            show: true,
-                            toY: maxY,
-                            color: p.glassStrong,
                           ),
                         ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        cat.shortLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -489,58 +527,85 @@ class _CategoryBarChartCard extends StatelessWidget {
   }
 }
 
-class _StatusBreakdownCard extends StatelessWidget {
-  const _StatusBreakdownCard({required this.reports});
+class _StatusDistributionCard extends StatelessWidget {
+  const _StatusDistributionCard({
+    required this.reports,
+    required this.aspirationCount,
+    required this.onManageAspirations,
+  });
 
   final List<Report> reports;
+  final int aspirationCount;
+  final VoidCallback onManageAspirations;
 
   @override
   Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    final total = math.max(1, reports.length);
+    final tokens = AspiraThemeTokens.of(context);
+    final total = reports.isEmpty ? 1 : reports.length;
+    final rejectedCount = reports
+        .where((r) => r.status == ReportStatus.ditolak)
+        .length;
+    final statuses = [
+      ReportStatus.menunggu,
+      ReportStatus.diverifikasi,
+      ReportStatus.diproses,
+      ReportStatus.selesai,
+      if (rejectedCount > 0) ReportStatus.ditolak,
+    ];
 
-    return WargaGlassCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.all(18),
+    return AspiraGlassCard(
+      borderRadius: 28,
+      padding: const EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Ringkasan Status',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: p.textPrimary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Distribusi status',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onManageAspirations,
+                child: Text('Aspirasi ($aspirationCount)'),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Setiap status selalu berlabel teks.',
-            style: TextStyle(fontSize: 12, color: p.textMuted),
-          ),
-          const SizedBox(height: 16),
-          for (final status in ReportStatus.values) ...[
+          const SizedBox(height: 8),
+          for (final status in statuses) ...[
             Builder(
               builder: (context) {
                 final count = reports.where((r) => r.status == status).length;
-                final ratio = count / total;
-                final pct = (ratio * 100).round();
+                final ratio = reports.isEmpty ? 0.0 : count / total;
+                final pct = reports.isEmpty ? 0 : (ratio * 100).round();
+                final color = tokens.statusForReport(status).fg;
+
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Flexible(child: StatusBadge(status: status)),
-                          const SizedBox(width: 8),
+                          StatusBadge(status: status),
+                          const Spacer(),
                           Text(
                             '$pct% · $count',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: p.textPrimary,
+                              color: tokens.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -551,8 +616,8 @@ class _StatusBreakdownCard extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: ratio,
                           minHeight: 8,
-                          color: StatusColors.forStatus(status),
-                          backgroundColor: p.glassStrong,
+                          backgroundColor: tokens.surfaceVariant,
+                          valueColor: AlwaysStoppedAnimation<Color>(color),
                         ),
                       ),
                     ],
@@ -561,100 +626,6 @@ class _StatusBreakdownCard extends StatelessWidget {
               },
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PendingReportsCard extends StatelessWidget {
-  const _PendingReportsCard({
-    required this.pendingReports,
-    required this.onViewAll,
-  });
-
-  final List<Report> pendingReports;
-  final VoidCallback onViewAll;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return WargaGlassCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Laporan Menunggu Tindakan',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: onViewAll,
-                child: const Text('Lihat Semua'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (pendingReports.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                'Tidak ada laporan yang menunggu verifikasi saat ini.',
-                style: TextStyle(fontSize: 14, color: p.textMuted),
-              ),
-            )
-          else
-            for (final r in pendingReports.take(5)) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${r.kode ?? r.id} · ${r.kategori.label}',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${r.pelaporDisamarkan ?? 'Warga'} · ${r.alamat ?? r.deskripsi}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: p.textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () =>
-                          showUbahStatusDialog(context, report: r),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: p.glassBorder),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: const Text('Tinjau'),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: p.glassBorder),
-            ],
         ],
       ),
     );
