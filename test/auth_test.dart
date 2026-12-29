@@ -213,5 +213,43 @@ void main() {
       expect(repo.currentProfile?.peran, UserRole.warga);
       expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
     });
+
+    testWidgets(
+      'MasukPage compact 390x844 sesuai FigCraft di Mode Cerah & Gelap tanpa overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = InMemoryAuthRepository();
+        addTearDown(repo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repo)],
+            child: const AspiraApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ASPIRA'), findsOneWidget);
+        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.text('Selamat datang'), findsOneWidget);
+        expect(find.text('Lupa kata sandi?'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+        expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Ubah ke Mode Gelap'));
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Ubah ke Mode Cerah'), findsOneWidget);
+        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.text('Selamat datang'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
