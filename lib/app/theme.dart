@@ -80,7 +80,9 @@ class StatusPillColors {
 class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
   const AspiraThemeTokens({
     required this.darkBlend,
+    required this.backgroundTop,
     required this.background,
+    required this.backgroundBottom,
     required this.surfaceCard,
     required this.surfaceVariant,
     required this.glass,
@@ -122,7 +124,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
   final double darkBlend;
 
   // Permukaan & kaca
+  final Color backgroundTop;
   final Color background;
+  final Color backgroundBottom;
   final Color surfaceCard;
   final Color surfaceVariant;
   final Color glass;
@@ -187,13 +191,15 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
 
   static const AspiraThemeTokens light = AspiraThemeTokens(
     darkBlend: 0.0,
-    background: Color(0xFFEFE7F4),
+    backgroundTop: Color(0xFFE3CAE8),
+    background: Color(0xFFF1E8F5),
+    backgroundBottom: Color(0xFFF8F4FB),
     surfaceCard: Color(0xFFFAF7FC),
     surfaceVariant: Color(0xFFE8DDF0),
-    glass: Color(0xB8FFFFFF),
-    glassStrong: Color(0xDCFFFFFF),
-    glassRose: Color(0x2B8E5B88),
-    glassBorder: Color(0x265B3A63),
+    glass: Color(0xA6FFFFFF),
+    glassStrong: Color(0xCCFFFFFF),
+    glassRose: Color(0x369C5E96),
+    glassBorder: Color(0x385B3A63),
     cardShadow: Color(0x142A1633),
     accent: Color(0xFF5B3A63),
     onAccent: Color(0xFFFFFFFF),
@@ -203,9 +209,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
     destructive: Color(0xFFB42318),
     textPrimary: Color(0xFF1C1523),
     textMuted: Color(0xFF5E5169),
-    glowPlum: Color(0x58A774B8),
-    glowWarm: Color(0x4CE2A690),
-    glowMist: Color(0x3C8470B8),
+    glowPlum: Color(0x889C5FB0),
+    glowWarm: Color(0x80E59482),
+    glowMist: Color(0x528E76C8),
     heroScrimTop: Color(0x301A1120),
     heroScrimBottom: Color(0xCC1A1120),
     dockBg: Color(0xD6FAF6FC),
@@ -248,7 +254,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
 
   static const AspiraThemeTokens dark = AspiraThemeTokens(
     darkBlend: 1.0,
-    background: Color(0xFF0C0B10),
+    backgroundTop: Color(0xFF1A1221),
+    background: Color(0xFF0E0C13),
+    backgroundBottom: Color(0xFF09080D),
     surfaceCard: Color(0xFF16141C),
     surfaceVariant: Color(0xFF1F1B27),
     glass: Color(0x1AFFFFFF),
@@ -264,9 +272,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
     destructive: Color(0xFFFF9B94),
     textPrimary: Color(0xFFF6F3F8),
     textMuted: Color(0xB8E4DCE6),
-    glowPlum: Color(0x58B482A3),
-    glowWarm: Color(0x42C98E7E),
-    glowMist: Color(0x30583F7A),
+    glowPlum: Color(0x9E7B4A7C),
+    glowWarm: Color(0x857D4C42),
+    glowMist: Color(0x474B316B),
     heroScrimTop: Color(0x380C0B10),
     heroScrimBottom: Color(0xDC0C0B10),
     dockBg: Color(0xCC1B1722),
@@ -316,7 +324,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
   @override
   AspiraThemeTokens copyWith({
     double? darkBlend,
+    Color? backgroundTop,
     Color? background,
+    Color? backgroundBottom,
     Color? surfaceCard,
     Color? surfaceVariant,
     Color? glass,
@@ -356,7 +366,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
   }) {
     return AspiraThemeTokens(
       darkBlend: darkBlend ?? this.darkBlend,
+      backgroundTop: backgroundTop ?? this.backgroundTop,
       background: background ?? this.background,
+      backgroundBottom: backgroundBottom ?? this.backgroundBottom,
       surfaceCard: surfaceCard ?? this.surfaceCard,
       surfaceVariant: surfaceVariant ?? this.surfaceVariant,
       glass: glass ?? this.glass,
@@ -401,7 +413,10 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
     if (other is! AspiraThemeTokens) return this;
     return AspiraThemeTokens(
       darkBlend: lerpDouble(darkBlend, other.darkBlend, t)!,
+      backgroundTop: Color.lerp(backgroundTop, other.backgroundTop, t)!,
       background: Color.lerp(background, other.background, t)!,
+      backgroundBottom:
+          Color.lerp(backgroundBottom, other.backgroundBottom, t)!,
       surfaceCard: Color.lerp(surfaceCard, other.surfaceCard, t)!,
       surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
       glass: Color.lerp(glass, other.glass, t)!,

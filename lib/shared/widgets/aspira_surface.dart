@@ -1,16 +1,17 @@
 // ============================================================================
-// ASPIRA — Latar Ambient & Kartu Kaca Terpadu (Cerah ↔ Gelap Mulus)
+// ASPIRA — Latar Mesh Aurora & Kartu Kaca Terpadu (Cerah ↔ Gelap Mulus)
 // ----------------------------------------------------------------------------
-// Seluruh layar memakai lapisan pohon widget yang sama agar transisi
-// ThemeMode melakukan crossfade warna & cahaya ambient tanpa kedipan.
+// Seluruh layar memakai gradien GPU 4 lapis identik di Mode Cerah maupun Gelap
+// sehingga siluet aurora (plum kiri-atas, hangat kanan-atas, kabut kiri-bawah)
+// selalu terlihat dan terinterpolasi mulus frame-by-frame tanpa kedipan.
 // ============================================================================
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 
-/// Latar ambient bercahaya lembut yang sama di Mode Cerah maupun Gelap.
-/// Tekstur latar gelap di-crossfade lewat [AspiraThemeTokens.darkBlend].
+/// Latar mesh aurora GPU terpadu untuk Mode Cerah (**Pearl Mauve Glass**)
+/// maupun Mode Gelap (**Obsidian Plum Glass**).
 class AspiraAmbientBackdrop extends StatelessWidget {
   const AspiraAmbientBackdrop({required this.child, super.key});
 
@@ -19,85 +20,68 @@ class AspiraAmbientBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
-    final imageOpacity = (tokens.darkBlend * 0.85).clamp(0.0, 1.0);
 
-    return ColoredBox(
-      color: tokens.background,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tokens.backgroundTop,
+            tokens.background,
+            tokens.backgroundBottom,
+          ],
+          stops: const [0.0, 0.48, 1.0],
+        ),
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -150,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  width: 460,
-                  height: 460,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        tokens.glowPlum,
-                        tokens.glowPlum.withValues(alpha: tokens.glowPlum.a * 0.35),
-                        tokens.glowPlum.withValues(alpha: 0),
-                      ],
-                      stops: const [0.0, 0.55, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 80,
-            left: -170,
-            child: IgnorePointer(
-              child: Container(
-                width: 360,
-                height: 360,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      tokens.glowMist,
-                      tokens.glowMist.withValues(alpha: tokens.glowMist.a * 0.32),
-                      tokens.glowMist.withValues(alpha: 0),
-                    ],
-                    stops: const [0.0, 0.58, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -140,
-            right: -90,
-            child: IgnorePointer(
-              child: Container(
-                width: 420,
-                height: 420,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      tokens.glowWarm,
-                      tokens.glowWarm.withValues(alpha: tokens.glowWarm.a * 0.32),
-                      tokens.glowWarm.withValues(alpha: 0),
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.72, -0.78),
+                  radius: 1.05,
+                  colors: [
+                    tokens.glowPlum,
+                    tokens.glowPlum.withValues(alpha: tokens.glowPlum.a * 0.42),
+                    tokens.glowPlum.withValues(alpha: 0),
+                  ],
+                  stops: const [0.0, 0.48, 1.0],
                 ),
               ),
             ),
           ),
           IgnorePointer(
-            child: Opacity(
-              opacity: imageOpacity,
-              child: const Image(
-                image: AssetImage('assets/images/warga_bg_dark.png'),
-                fit: BoxFit.cover,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0.88, -0.34),
+                  radius: 0.92,
+                  colors: [
+                    tokens.glowWarm,
+                    tokens.glowWarm.withValues(alpha: tokens.glowWarm.a * 0.40),
+                    tokens.glowWarm.withValues(alpha: 0),
+                  ],
+                  stops: const [0.0, 0.48, 1.0],
+                ),
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.78, 0.82),
+                  radius: 0.95,
+                  colors: [
+                    tokens.glowMist,
+                    tokens.glowMist.withValues(alpha: tokens.glowMist.a * 0.35),
+                    tokens.glowMist.withValues(alpha: 0),
+                  ],
+                  stops: const [0.0, 0.50, 1.0],
+                ),
               ),
             ),
           ),

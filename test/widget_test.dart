@@ -52,8 +52,20 @@ void main() {
       final mid = lightTokens.lerp(darkTokens, 0.5);
       expect(mid.darkBlend, closeTo(0.5, 0.001));
       expect(
+        mid.backgroundTop,
+        Color.lerp(lightTokens.backgroundTop, darkTokens.backgroundTop, 0.5),
+      );
+      expect(
         mid.background,
         Color.lerp(lightTokens.background, darkTokens.background, 0.5),
+      );
+      expect(
+        mid.backgroundBottom,
+        Color.lerp(
+          lightTokens.backgroundBottom,
+          darkTokens.backgroundBottom,
+          0.5,
+        ),
       );
       expect(
         mid.glass,
