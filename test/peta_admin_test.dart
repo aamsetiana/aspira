@@ -155,7 +155,7 @@ void main() {
   });
 
   testWidgets('PengaturanAdminPage bisa mengganti mode tema', (tester) async {
-    _setViewport(tester, const Size(800, 700));
+    _setViewport(tester, const Size(1280, 800));
     final authRepo = InMemoryAuthRepository(
       initialProfile: InMemoryAuthRepository.demoAdmin,
     );
