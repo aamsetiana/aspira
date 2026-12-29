@@ -1,9 +1,11 @@
 // ============================================================================
 // ASPIRA — Kelola Aspirasi Admin (Pemilik: @lesmanafadel, Issue #11)
 // ----------------------------------------------------------------------------
-// Adaptif sesuai RANCANGAN.md §7.2:
-//   - Layar lebar (>= 840 px): daftar usulan di kiri + panel tanggapan di kanan.
-//   - Layar < 840 px: daftar kartu usulan + modal formulir tanggapan.
+// Selaras dengan desain FigCraft `04 · Layar Admin — 3 · Kelola aspirasi` &
+// RANCANGAN.md §7.2:
+//   - Layar lebar (>= 840 px): daftar usulan kaca di kiri + panel tanggapan
+//     resmi petugas di kanan.
+//   - Layar < 840 px: daftar kartu kaca usulan + modal formulir tanggapan.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +14,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/breakpoints.dart';
 import '../../../core/result.dart';
 import '../../../shared/models/models.dart';
+import '../../../shared/providers/theme_provider.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../aspirations/data/aspiration_repository.dart';
+import '../../reports/presentation/widgets/warga_glass_ui.dart';
 
 class KelolaAspirasiPage extends ConsumerStatefulWidget {
   const KelolaAspirasiPage({super.key});
@@ -43,9 +47,15 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
   }
 
   Future<void> _openRespondDialog(Aspiration aspiration) async {
+    final p = WargaPalette.of(context);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
+        backgroundColor: p.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: BorderSide(color: p.glassBorder),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Padding(
@@ -67,155 +77,264 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
     final aspirationsAsync = ref.watch(
       aspirationsListProvider(AspirationSort.terbaru),
     );
+    final p = WargaPalette.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kelola Aspirasi'),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang aspirasi',
-            onPressed: () =>
-                ref.invalidate(aspirationsListProvider(AspirationSort.terbaru)),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: aspirationsAsync.when(
-        loading: () => const LoadingView(message: 'Memuat daftar aspirasi...'),
-        error: (e, _) => ErrorRetryView(
-          message: 'Gagal memuat aspirasi: $e',
-          onRetry: () =>
-              ref.invalidate(aspirationsListProvider(AspirationSort.terbaru)),
-        ),
-        data: (all) {
-          final filtered = _filter(all);
-          final selected = _resolveSelected(filtered);
+      backgroundColor: p.background,
+      body: WargaAmbientBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: aspirationsAsync.when(
+            loading: () =>
+                const LoadingView(message: 'Memuat daftar aspirasi...'),
+            error: (e, _) => ErrorRetryView(
+              message: 'Gagal memuat aspirasi: $e',
+              onRetry: () => ref.invalidate(
+                aspirationsListProvider(AspirationSort.terbaru),
+              ),
+            ),
+            data: (all) {
+              final filtered = _filter(all);
+              final selected = _resolveSelected(filtered);
+              final ditinjauCount = all
+                  .where((a) => a.status == AspirationStatus.ditinjau)
+                  .length;
 
-          return ResponsiveBuilder(
-            builder: (context, size) {
-              final filterBar = SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    FilterChip(
-                      label: Text('Semua (${all.length})'),
-                      selected: _filterStatus == null,
-                      onSelected: (_) => setState(() => _filterStatus = null),
-                    ),
-                    const SizedBox(width: 8),
-                    for (final s in AspirationStatus.values) ...[
-                      FilterChip(
-                        label: Text(
-                          '${s.label} (${all.where((a) => a.status == s).length})',
+              return ResponsiveBuilder(
+                builder: (context, size) {
+                  final header = Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Kelola Aspirasi',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${all.length} usulan warga · $ditinjauCount belum ditanggapi',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: p.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        selected: _filterStatus == s,
-                        onSelected: (_) => setState(
-                          () => _filterStatus = _filterStatus == s ? null : s,
+                        WargaGlassIconButton(
+                          icon: p.isDark
+                              ? Icons.light_mode_outlined
+                              : Icons.dark_mode_outlined,
+                          tooltip: 'Ganti mode tema',
+                          onPressed: () => ref
+                              .read(themeModeProvider.notifier)
+                              .toggleLightDark(),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ],
-                ),
-              );
-
-              if (filtered.isEmpty) {
-                return Column(
-                  children: [
-                    filterBar,
-                    const Divider(height: 1),
-                    const Expanded(
-                      child: EmptyStateView(
-                        icon: Icons.forum_outlined,
-                        title: 'Belum ada aspirasi',
-                        message: 'Tidak ada usulan warga pada filter ini.',
-                      ),
+                        const SizedBox(width: 8),
+                        WargaGlassIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Muat ulang aspirasi',
+                          onPressed: () => ref.invalidate(
+                            aspirationsListProvider(AspirationSort.terbaru),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                );
-              }
+                  );
 
-              if (size.isExpanded) {
-                return Column(
-                  children: [
-                    filterBar,
-                    const Divider(height: 1),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (context, i) {
-                                final item = filtered[i];
-                                final isSelected = selected?.id == item.id;
-                                return _AspirationCard(
-                                  aspiration: item,
-                                  isSelected: isSelected,
-                                  onTap: () =>
-                                      setState(() => _selectedId = item.id),
-                                );
-                              },
+                  final filterBar = SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        _AspirationFilterPill(
+                          label: 'Semua (${all.length})',
+                          selected: _filterStatus == null,
+                          onTap: () => setState(() => _filterStatus = null),
+                        ),
+                        const SizedBox(width: 8),
+                        for (final s in AspirationStatus.values) ...[
+                          _AspirationFilterPill(
+                            label:
+                                '${s.label} (${all.where((a) => a.status == s).length})',
+                            selected: _filterStatus == s,
+                            onTap: () => setState(
+                              () =>
+                                  _filterStatus = _filterStatus == s ? null : s,
                             ),
                           ),
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            flex: 4,
-                            child: selected == null
-                                ? const EmptyStateView(
-                                    title: 'Pilih aspirasi',
-                                    message:
-                                        'Pilih usulan di kiri untuk memberi tanggapan.',
-                                  )
-                                : SingleChildScrollView(
-                                    padding: const EdgeInsets.all(20),
-                                    child: _RespondFormPanel(
-                                      key: ValueKey(selected.id),
-                                      aspiration: selected,
-                                    ),
-                                  ),
-                          ),
+                          const SizedBox(width: 8),
                         ],
-                      ),
+                      ],
                     ),
-                  ],
-                );
-              }
+                  );
 
-              return Column(
-                children: [
-                  filterBar,
-                  const Divider(height: 1),
-                  Expanded(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, i) {
-                        final item = filtered[i];
-                        return _AspirationCard(
-                          aspiration: item,
-                          isSelected: false,
-                          onTap: () => _openRespondDialog(item),
-                          actionLabel: 'Beri Tanggapan',
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                  if (filtered.isEmpty) {
+                    return Column(
+                      children: [
+                        header,
+                        filterBar,
+                        const Expanded(
+                          child: EmptyStateView(
+                            icon: Icons.forum_outlined,
+                            title: 'Belum ada aspirasi',
+                            message: 'Tidak ada usulan warga pada filter ini.',
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  if (size.isExpanded) {
+                    return Column(
+                      children: [
+                        header,
+                        filterBar,
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: ListView.separated(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    8,
+                                    10,
+                                    20,
+                                  ),
+                                  itemCount: filtered.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: 10),
+                                  itemBuilder: (context, i) {
+                                    final item = filtered[i];
+                                    final isSelected = selected?.id == item.id;
+                                    return _AspirationCard(
+                                      aspiration: item,
+                                      isSelected: isSelected,
+                                      onTap: () => setState(
+                                        () => _selectedId = item.id,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              Expanded(
+                                flex: 4,
+                                child: selected == null
+                                    ? const EmptyStateView(
+                                        title: 'Pilih aspirasi',
+                                        message:
+                                            'Pilih usulan di kiri untuk memberi tanggapan.',
+                                      )
+                                    : SingleChildScrollView(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          10,
+                                          8,
+                                          20,
+                                          20,
+                                        ),
+                                        child: WargaGlassCard(
+                                          strong: true,
+                                          borderRadius: 24,
+                                          padding: const EdgeInsets.all(20),
+                                          child: _RespondFormPanel(
+                                            key: ValueKey(selected.id),
+                                            aspiration: selected,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      header,
+                      filterBar,
+                      Expanded(
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, i) {
+                            final item = filtered[i];
+                            return _AspirationCard(
+                              aspiration: item,
+                              isSelected: false,
+                              onTap: () => _openRespondDialog(item),
+                              actionLabel: 'Beri Tanggapan',
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
               );
             },
-          );
-        },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AspirationFilterPill extends StatelessWidget {
+  const _AspirationFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    return Material(
+      color: selected ? p.accent : p.glass,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(color: selected ? p.accent : p.glassBorder),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? p.onAccent : p.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -236,84 +355,79 @@ class _AspirationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      elevation: isSelected ? 2 : 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: isSelected ? scheme.primary : scheme.outlineVariant,
-          width: isSelected ? 1.5 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final p = WargaPalette.of(context);
+    return WargaGlassCard(
+      roseTint: isSelected,
+      borderRadius: 20,
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      aspiration.judul,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  AspirationStatusBadge(status: aspiration.status),
-                ],
-              ),
-              const SizedBox(height: 6),
+              AspirationStatusBadge(status: aspiration.status),
+              const Spacer(),
               Text(
-                aspiration.isi,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(
-                    'Oleh ${aspiration.pembuatDisamarkan ?? 'Warga'} · ${aspiration.jumlahDukungan} dukungan',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (actionLabel != null)
-                    TextButton.icon(
-                      onPressed: onTap,
-                      icon: const Icon(Icons.reply_rounded, size: 18),
-                      label: Text(actionLabel!),
-                    ),
-                ],
-              ),
-              if (aspiration.tanggapan != null &&
-                  aspiration.tanggapan!.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Tanggapan Desa: ${aspiration.tanggapan}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                '${aspiration.jumlahDukungan} dukungan',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: p.textMuted,
                 ),
-              ],
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Text(
+            aspiration.judul,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: p.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            aspiration.isi,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: p.textMuted),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(
+                'Oleh ${aspiration.pembuatDisamarkan ?? 'Warga'}',
+                style: TextStyle(fontSize: 12, color: p.textMuted),
+              ),
+              const Spacer(),
+              if (actionLabel != null)
+                TextButton.icon(
+                  onPressed: onTap,
+                  icon: const Icon(Icons.reply_rounded, size: 18),
+                  label: Text(actionLabel!),
+                ),
+            ],
+          ),
+          if (aspiration.tanggapan != null &&
+              aspiration.tanggapan!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.glassStrong,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: p.glassBorder),
+              ),
+              child: Text(
+                'Tanggapan Desa: ${aspiration.tanggapan}',
+                style: TextStyle(fontSize: 12, color: p.textPrimary),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -389,42 +503,65 @@ class _RespondFormPanelState extends ConsumerState<_RespondFormPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final p = WargaPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text(
+          'TANGGAPAN RESMI PETUGAS',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+            color: p.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: Text(
                 widget.aspiration.judul,
-                style: const TextStyle(
-                  fontSize: 17,
+                style: TextStyle(
+                  fontSize: 18,
                   fontWeight: FontWeight.w700,
+                  color: p.textPrimary,
                 ),
               ),
             ),
+            const SizedBox(width: 8),
             AspirationStatusBadge(status: widget.aspiration.status),
           ],
         ),
         const SizedBox(height: 6),
         Text(
-          'Pengusul: ${widget.aspiration.pembuatDisamarkan ?? 'Warga'} · '
-          '${widget.aspiration.jumlahDukungan} dukungan',
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          'Diusulkan ${widget.aspiration.pembuatDisamarkan ?? 'Warga'} · '
+          '${widget.aspiration.jumlahDukungan} dukungan warga',
+          style: TextStyle(fontSize: 12, color: p.textMuted),
         ),
         const SizedBox(height: 12),
-        Text(
-          widget.aspiration.isi,
-          style: const TextStyle(fontSize: 14),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: p.glass,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.glassBorder),
+          ),
+          child: Text(
+            widget.aspiration.isi,
+            style: TextStyle(fontSize: 13, color: p.textPrimary),
+          ),
         ),
         const SizedBox(height: 16),
-        const Divider(),
-        const SizedBox(height: 12),
-        const Text(
+        Text(
           'Status Tanggapan',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.textPrimary,
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -447,6 +584,8 @@ class _RespondFormPanelState extends ConsumerState<_RespondFormPanel> {
             labelText: 'Tanggapan Resmi Desa',
             hintText: 'Jelaskan tindak lanjut atau alasan keputusan desa...',
             errorText: _errorMessage,
+            filled: true,
+            fillColor: p.glass,
           ),
         ),
         const SizedBox(height: 16),
@@ -454,6 +593,11 @@ class _RespondFormPanelState extends ConsumerState<_RespondFormPanel> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _submitting ? null : _submit,
+            style: FilledButton.styleFrom(
+              backgroundColor: p.accent,
+              foregroundColor: p.onAccent,
+              shape: const StadiumBorder(),
+            ),
             icon: _submitting
                 ? const SizedBox(
                     width: 18,

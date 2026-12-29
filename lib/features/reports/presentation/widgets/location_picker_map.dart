@@ -2,8 +2,7 @@
 // ASPIRA — Komponen Mini-Map Pemilih Lokasi Reusable (Pemilik: @lesmanafadel, #9)
 // ----------------------------------------------------------------------------
 // Dipakai ulang oleh Formulir Lapor Langkah 3 (lib/features/reports/presentation/lapor_page.dart).
-// Mendukung ketuk peta untuk memindahkan pin, tombol pusatkan ke Desa Cantilan,
-// serta validasi cepat batas wilayah simulasi.
+// Selaras dengan desain FigCraft `03 · Layar Warga — Pratinjau peta lokasi`.
 // ============================================================================
 
 import 'package:flutter_map/flutter_map.dart';
@@ -11,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/area_bounds.dart';
+import 'warga_glass_ui.dart';
 
 class LocationPickerMap extends StatefulWidget {
   const LocationPickerMap({
@@ -80,6 +80,7 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final p = WargaPalette.of(context);
     final insideArea = isInsideSimulationArea(
       _selected.latitude,
       _selected.longitude,
@@ -91,9 +92,10 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
         Container(
           height: 240,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: insideArea ? scheme.outlineVariant : scheme.error,
+              color: insideArea ? p.glassBorder : scheme.error,
+              width: 1.2,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -130,7 +132,7 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                           child: Icon(
                             Icons.location_on_rounded,
                             size: 44,
-                            color: insideArea ? scheme.primary : scheme.error,
+                            color: insideArea ? p.accent : scheme.error,
                           ),
                         ),
                       ),
@@ -142,31 +144,31 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                 ],
               ),
               Positioned(
-                top: 8,
-                left: 8,
+                top: 10,
+                left: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.surface.withValues(alpha: 0.92),
+                    color: p.surfaceCard.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: scheme.outlineVariant),
+                    border: Border.all(color: p.glassBorder),
                   ),
                   child: Text(
                     'Ketuk peta untuk geser pin',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
               ),
               Positioned(
-                top: 8,
-                right: 8,
+                top: 10,
+                right: 10,
                 child: Column(
                   children: [
                     _MiniMapControlButton(
@@ -209,7 +211,7 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                 '${_selected.longitude.toStringAsFixed(5)}',
                 style: TextStyle(
                   fontSize: 12,
-                  color: scheme.onSurfaceVariant,
+                  color: p.textMuted,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -259,15 +261,15 @@ class _MiniMapControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final p = WargaPalette.of(context);
     return Material(
-      color: scheme.surface.withValues(alpha: 0.94),
-      shape: const CircleBorder(),
+      color: p.surfaceCard.withValues(alpha: 0.94),
+      shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
       elevation: 2,
       child: IconButton(
         tooltip: tooltip,
         onPressed: onPressed,
-        icon: Icon(icon, size: 20, color: scheme.onSurface),
+        icon: Icon(icon, size: 20, color: p.textPrimary),
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       ),
     );

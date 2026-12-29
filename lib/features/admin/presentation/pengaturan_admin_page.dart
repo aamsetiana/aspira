@@ -1,16 +1,23 @@
 // ============================================================================
 // ASPIRA — Pengaturan Panel Admin (Pemilik: @lesmanafadel, Issue #10)
+// ----------------------------------------------------------------------------
+// Selaras dengan desain FigCraft `04 · Layar Admin — 4 · Pengaturan panel`:
+// Obsidian Plum / Pearl Mauve Glass, kartu Wilayah Aktif, Tampilan Panel,
+// Akun Admin & akses cepat.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/breakpoints.dart';
 import '../../../app/router.dart';
+import '../../../app/theme.dart';
 import '../../../core/area_bounds.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/providers/theme_provider.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../reports/presentation/widgets/warga_glass_ui.dart';
 
 class PengaturanAdminPage extends ConsumerWidget {
   const PengaturanAdminPage({super.key});
@@ -47,158 +54,312 @@ class PengaturanAdminPage extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final profile = ref.watch(currentProfileProvider);
     final scheme = Theme.of(context).colorScheme;
+    final p = WargaPalette.of(context);
+
+    final wilayahCard = WargaGlassCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'WILAYAH AKTIF',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: p.textMuted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Desa Cantilan',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: p.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Koordinat pusat: ${SimulationAreaBounds.centerLat.toStringAsFixed(4)}, '
+            '${SimulationAreaBounds.centerLng.toStringAsFixed(4)}',
+            style: TextStyle(fontSize: 13, color: p.textMuted),
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: p.glassBorder),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Batas waktu tanggapan usulan',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: StatusColors.selesai.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  '7 hari kerja',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: StatusColors.selesai,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final themeCard = WargaGlassCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'TAMPILAN PANEL',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: p.textMuted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Ganti mode Gelap / Cerah langsung untuk semua layar.',
+            style: TextStyle(fontSize: 13, color: p.textMuted),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<ThemeMode>(
+            segments: const [
+              ButtonSegment(
+                value: ThemeMode.light,
+                icon: Icon(Icons.light_mode_outlined),
+                label: Text('Terang'),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                icon: Icon(Icons.dark_mode_outlined),
+                label: Text('Gelap'),
+              ),
+              ButtonSegment(
+                value: ThemeMode.system,
+                icon: Icon(Icons.brightness_auto_outlined),
+                label: Text('Sistem'),
+              ),
+            ],
+            selected: {themeMode},
+            onSelectionChanged: (selection) {
+              ref
+                  .read(themeModeProvider.notifier)
+                  .setThemeMode(selection.first);
+            },
+          ),
+        ],
+      ),
+    );
+
+    final accountCard = WargaGlassCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'PETUGAS VERIFIKATOR',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: p.textMuted,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: p.accentContainer,
+                child: Icon(
+                  Icons.admin_panel_settings_rounded,
+                  color: p.onAccentContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile?.nama ?? 'Admin Desa Cantilan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Peran: ${profile?.peran.label ?? 'Admin'} · Desa Cantilan',
+                      style: TextStyle(fontSize: 13, color: p.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: StatusColors.selesai.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Aktif',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: StatusColors.selesai,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: p.glassBorder),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.dashboard_outlined),
+            title: const Text('Buka Dasbor Ringkasan'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.go(Routes.admin),
+          ),
+          Divider(height: 1, color: p.glassBorder),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.assignment_outlined),
+            title: const Text('Buka Kelola Laporan'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.go(Routes.adminLaporan),
+          ),
+          Divider(height: 1, color: p.glassBorder),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.forum_outlined),
+            title: const Text('Buka Kelola Aspirasi'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.go(Routes.adminAspirasi),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _confirmSignOut(context, ref),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+                shape: const StadiumBorder(),
+              ),
+              icon: Icon(Icons.logout_rounded, color: scheme.error),
+              label: Text(
+                'Keluar dari Akun',
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pengaturan Panel')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+      backgroundColor: p.background,
+      body: WargaAmbientBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: ResponsiveBuilder(
+            builder: (context, size) {
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [
+                  Row(
                     children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: scheme.primaryContainer,
-                        child: Icon(
-                          Icons.admin_panel_settings_rounded,
-                          color: scheme.onPrimaryContainer,
-                          size: 28,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              profile?.nama ?? 'Admin Desa Cantilan',
-                              style: const TextStyle(
-                                fontSize: 16,
+                              'Pengaturan Panel',
+                              style: TextStyle(
+                                fontSize: 24,
                                 fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Peran: ${profile?.peran.label ?? 'Admin'} · Wilayah Desa Cantilan',
+                              'Profil wilayah, kebijakan tanggapan, dan tampilan panel.',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: scheme.onSurfaceVariant,
+                                color: p.textMuted,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Tampilan Panel',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Pilih mode warna yang nyaman untuk bekerja di perangkat Web atau desktop.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SegmentedButton<ThemeMode>(
-                        segments: const [
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            icon: Icon(Icons.light_mode_outlined),
-                            label: Text('Terang'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            icon: Icon(Icons.dark_mode_outlined),
-                            label: Text('Gelap'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            icon: Icon(Icons.brightness_auto_outlined),
-                            label: Text('Sistem'),
-                          ),
-                        ],
-                        selected: {themeMode},
-                        onSelectionChanged: (selection) {
-                          ref
-                              .read(themeModeProvider.notifier)
-                              .setThemeMode(selection.first);
-                        },
+                      WargaGlassIconButton(
+                        icon: p.isDark
+                            ? Icons.light_mode_outlined
+                            : Icons.dark_mode_outlined,
+                        tooltip: 'Ganti mode tema',
+                        onPressed: () => ref
+                            .read(themeModeProvider.notifier)
+                            .toggleLightDark(),
                       ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.location_city_outlined),
-                      title: const Text('Batas Wilayah Layanan'),
-                      subtitle: Text(
-                        'Desa Cantilan (${SimulationAreaBounds.centerLat.toStringAsFixed(4)}, '
-                        '${SimulationAreaBounds.centerLng.toStringAsFixed(4)})',
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.dashboard_outlined),
-                      title: const Text('Buka Dasbor Ringkasan'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.go(Routes.admin),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.assignment_outlined),
-                      title: const Text('Buka Kelola Laporan'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.go(Routes.adminLaporan),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.forum_outlined),
-                      title: const Text('Buka Kelola Aspirasi'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.go(Routes.adminAspirasi),
-                    ),
+                  const SizedBox(height: 18),
+                  if (size.useWideLayout)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              wilayahCard,
+                              const SizedBox(height: 16),
+                              themeCard,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(child: accountCard),
+                      ],
+                    )
+                  else ...[
+                    wilayahCard,
+                    const SizedBox(height: 12),
+                    themeCard,
+                    const SizedBox(height: 12),
+                    accountCard,
                   ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _confirmSignOut(context, ref),
-                  icon: Icon(Icons.logout_rounded, color: scheme.error),
-                  label: Text(
-                    'Keluar dari Akun',
-                    style: TextStyle(color: scheme.error),
-                  ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
