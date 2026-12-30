@@ -1,16 +1,17 @@
 // ============================================================================
-// ASPIRA — Komponen Mini-Map Pemilih Lokasi Reusable (Pemilik: @lesmanafadel, #9)
+// ASPIRA — Komponen Mini-Map Pemilih Lokasi Reusable (Google Maps Satelit)
 // ----------------------------------------------------------------------------
-// Dipakai ulang oleh Formulir Lapor Langkah 3 (lib/features/reports/presentation/lapor_page.dart).
-// Selaras dengan desain FigCraft `03 · Layar Warga — Pratinjau peta lokasi`.
+// Dipakai ulang oleh Formulir Lapor Langkah 3 (`lapor_page.dart`).
+// Selaras desain FigCraft `03 · Layar Warga — Peta` dan RANCANGAN.md §13, §15.
 // ============================================================================
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/theme.dart';
 import '../../../../core/area_bounds.dart';
-import 'warga_glass_ui.dart';
+import 'map_style.dart';
 
 class LocationPickerMap extends StatefulWidget {
   const LocationPickerMap({
@@ -33,7 +34,9 @@ class LocationPickerMap extends StatefulWidget {
 class _LocationPickerMapState extends State<LocationPickerMap> {
   late final MapController _mapController;
   late LatLng _selected;
+  AspiraMapLayer _layer = AspiraMapLayer.satellite;
   double _zoom = 16.0;
+  bool _mapReady = false;
 
   @override
   void initState() {
@@ -49,6 +52,9 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
         oldWidget.initialLongitude != widget.initialLongitude) {
       final updated = LatLng(widget.initialLatitude, widget.initialLongitude);
       setState(() => _selected = updated);
+      if (_mapReady) {
+        _mapController.move(updated, _zoom);
+      }
     }
   }
 
@@ -63,10 +69,16 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
     widget.onChanged(point.latitude, point.longitude);
   }
 
+  void _moveCamera(LatLng center, double zoom) {
+    if (!_mapReady) return;
+    _mapController.move(center, zoom);
+    setState(() => _zoom = zoom);
+  }
+
   void _nudge(double dLat, double dLng) {
     final next = LatLng(_selected.latitude + dLat, _selected.longitude + dLng);
     _selectPoint(next);
-    _mapController.move(next, _zoom);
+    _moveCamera(next, _zoom);
   }
 
   void _centerToArea() {
@@ -75,14 +87,12 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
       SimulationAreaBounds.centerLng,
     );
     _selectPoint(center);
-    _mapController.move(center, 16.0);
-    setState(() => _zoom = 16.0);
+    _moveCamera(center, 16.0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final p = WargaPalette.of(context);
+    final tokens = AspiraThemeTokens.of(context);
     final insideArea = isInsideSimulationArea(
       _selected.latitude,
       _selected.longitude,
@@ -92,11 +102,11 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          height: 240,
+          height: 260,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: insideArea ? p.glassBorder : scheme.error,
+              color: insideArea ? tokens.glassBorder : tokens.destructive,
               width: 1.2,
             ),
           ),
@@ -110,61 +120,64 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                   initialZoom: _zoom,
                   minZoom: 12,
                   maxZoom: 19,
+                  onMapReady: () => _mapReady = true,
                   onTap: (_, point) => _selectPoint(point),
-                  onPositionChanged: (camera, _) {
-                    _zoom = camera.zoom;
-                  },
+                  onPositionChanged: (camera, _) => _zoom = camera.zoom,
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.aspira.app',
+                  ...buildAspiraMapTileLayers(
+                    layer: _layer,
                     tileProvider: widget.tileProvider,
-                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
                   MarkerLayer(
                     markers: [
                       Marker(
                         point: _selected,
                         width: 48,
-                        height: 48,
+                        height: 52,
                         alignment: Alignment.topCenter,
                         child: Semantics(
                           label: 'Pin lokasi laporan terpilih',
-                          child: Icon(
-                            Icons.location_on_rounded,
-                            size: 44,
-                            color: insideArea ? p.accent : scheme.error,
+                          child: GoogleMapsTeardropPin(
+                            color: insideArea
+                                ? tokens.accent
+                                : tokens.destructive,
+                            icon: Icons.place_rounded,
+                            selected: true,
                           ),
                         ),
                       ),
                     ],
-                  ),
-                  SimpleAttributionLayer.singleLink(
-                    text: '© OpenStreetMap contributors',
                   ),
                 ],
               ),
               Positioned(
                 top: 10,
                 left: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surfaceCard.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: p.glassBorder),
-                  ),
-                  child: Text(
-                    'Ketuk peta untuk geser pin',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: p.textPrimary,
+                right: 68,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceCard.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: tokens.glassBorder),
+                      ),
+                      child: Text(
+                        'Ketuk peta untuk geser pin',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -173,108 +186,85 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                 top: 10,
                 right: 10,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _MiniMapControlButton(
+                    MapFloatingControlButton(
+                      icon: Icons.layers_rounded,
+                      tooltip: 'Ganti lapisan peta (${_layer.label})',
+                      active: _layer == AspiraMapLayer.standard,
+                      onPressed: () => setState(() => _layer = _layer.toggled),
+                    ),
+                    const SizedBox(height: 6),
+                    MapFloatingControlButton(
                       icon: Icons.my_location_rounded,
                       tooltip: 'Pusatkan ke Desa Cantilan',
                       onPressed: _centerToArea,
                     ),
-                    const SizedBox(height: 6),
-                    _MiniMapControlButton(
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MapFloatingControlButton(
                       icon: Icons.add_rounded,
                       tooltip: 'Perbesar peta',
                       onPressed: () {
                         final nextZoom = (_zoom + 1).clamp(12.0, 19.0);
-                        _mapController.move(_selected, nextZoom);
-                        setState(() => _zoom = nextZoom);
+                        _moveCamera(_selected, nextZoom);
                       },
                     ),
                     const SizedBox(height: 6),
-                    _MiniMapControlButton(
+                    MapFloatingControlButton(
                       icon: Icons.remove_rounded,
                       tooltip: 'Perkecil peta',
                       onPressed: () {
                         final nextZoom = (_zoom - 1).clamp(12.0, 19.0);
-                        _mapController.move(_selected, nextZoom);
-                        setState(() => _zoom = nextZoom);
+                        _moveCamera(_selected, nextZoom);
                       },
                     ),
                   ],
                 ),
               ),
+              Positioned(
+                left: 10,
+                right: 66,
+                bottom: 10,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: MapAttributionPill(layer: _layer),
+                ),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
               child: Text(
-                'Koordinat: ${_selected.latitude.toStringAsFixed(5)}, '
-                '${_selected.longitude.toStringAsFixed(5)}',
+                'Lapisan: ${_layer.label}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
-                  color: p.textMuted,
+                  color: tokens.textMuted,
                   fontWeight: FontWeight.w500,
                 ),
               ),
             ),
             TextButton.icon(
               onPressed: () => _nudge(0.0002, 0.0002),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
               icon: const Icon(Icons.open_with_rounded, size: 16),
               label: const Text('Geser halus'),
             ),
           ],
         ),
-        if (!insideArea)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, size: 16, color: scheme.error),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Lokasi di luar area layanan Desa Cantilan.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.error,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
-    );
-  }
-}
-
-class _MiniMapControlButton extends StatelessWidget {
-  const _MiniMapControlButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WargaPalette.of(context);
-    return Material(
-      color: p.surfaceCard.withValues(alpha: 0.94),
-      shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
-      elevation: 2,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        icon: Icon(icon, size: 20, color: p.textPrimary),
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      ),
     );
   }
 }
