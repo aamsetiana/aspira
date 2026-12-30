@@ -112,6 +112,14 @@ class _FakeLocationService implements LocationService {
   }
 
   @override
+  Stream<LocationPoint> watchPosition() {
+    if (disabled) return const Stream.empty();
+    return Stream.value(
+      LocationPoint(latitude: lat, longitude: lng, accuracyMeters: accuracy),
+    );
+  }
+
+  @override
   Future<bool> openLocationSettings() async {
     openedLocationSettings = true;
     return true;

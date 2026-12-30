@@ -8,6 +8,8 @@
 // - Selalu menampilkan pil atribusi peta yang jelas & area sentuh >= 48×48 dp.
 // ============================================================================
 
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,6 +41,7 @@ class PetaPage extends ConsumerStatefulWidget {
 class _PetaPageState extends ConsumerState<PetaPage> {
   late final MapController _mapController;
   final _searchController = TextEditingController();
+  StreamSubscription<LocationPoint>? _locationSub;
 
   AspiraMapLayer _layer = AspiraMapLayer.satellite;
   ReportCategory? _selectedCategory;
@@ -46,19 +49,37 @@ class _PetaPageState extends ConsumerState<PetaPage> {
   LatLng? _userLocation;
   double _zoom = 15.0;
   bool _mapReady = false;
+  bool _hasCenteredOnUser = false;
   bool _locating = false;
 
   @override
   void initState() {
     super.initState();
     _mapController = MapController();
+    _startLiveLocation();
   }
 
   @override
   void dispose() {
+    _locationSub?.cancel();
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _startLiveLocation() {
+    _locationSub = ref.read(locationServiceProvider).watchPosition().listen(
+      (point) {
+        if (!mounted) return;
+        final current = LatLng(point.latitude, point.longitude);
+        setState(() => _userLocation = current);
+        if (!_hasCenteredOnUser && _mapReady) {
+          _hasCenteredOnUser = true;
+          _moveCamera(current, 16.0);
+        }
+      },
+      onError: (_) {},
+    );
   }
 
   List<Report> _filterReports(List<Report> all) {
@@ -111,29 +132,46 @@ class _PetaPageState extends ConsumerState<PetaPage> {
     if (_locating) return;
     setState(() => _locating = true);
 
-    final result = await ref.read(locationServiceProvider).getCurrentLocation();
+    final locService = ref.read(locationServiceProvider);
+    final result = await locService.getCurrentLocation();
     if (!mounted) return;
     setState(() => _locating = false);
 
-    LatLng target = const LatLng(
-      SimulationAreaBounds.centerLat,
-      SimulationAreaBounds.centerLng,
-    );
-    double targetZoom = 15.0;
-
     result.when(
       success: (point) {
-        if (isInsideSimulationArea(point.latitude, point.longitude)) {
-          final current = LatLng(point.latitude, point.longitude);
-          setState(() => _userLocation = current);
-          target = current;
-          targetZoom = 16.0;
-        }
+        final current = LatLng(point.latitude, point.longitude);
+        setState(() => _userLocation = current);
+        _hasCenteredOnUser = true;
+        _moveCamera(current, 16.0);
       },
-      failure: (_) {},
+      failure: (error) {
+        final lastUser = _userLocation;
+        if (lastUser != null) {
+          _moveCamera(lastUser, 16.0);
+          return;
+        }
+        final isServiceOff = error.code == 'location_service_disabled';
+        final isPermDenied =
+            error.code?.startsWith('location_permission_') ?? false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            action: (isServiceOff || isPermDenied)
+                ? SnackBarAction(
+                    label: 'Pengaturan',
+                    onPressed: () {
+                      if (isServiceOff) {
+                        locService.openLocationSettings();
+                      } else {
+                        locService.openAppPermissionSettings();
+                      }
+                    },
+                  )
+                : null,
+          ),
+        );
+      },
     );
-
-    _moveCamera(target, targetZoom);
   }
 
   @override
@@ -199,7 +237,14 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                 selectedReport: selected,
                 userLocation: _userLocation,
                 initialZoom: _zoom,
-                onMapReady: () => _mapReady = true,
+                onMapReady: () {
+                  _mapReady = true;
+                  final user = _userLocation;
+                  if (user != null && !_hasCenteredOnUser) {
+                    _hasCenteredOnUser = true;
+                    _moveCamera(user, 16.0);
+                  }
+                },
                 onZoomChanged: (z) => _zoom = z,
                 onPinTap: _selectReport,
               );
@@ -622,7 +667,7 @@ class _MapControlColumn extends StatelessWidget {
         const SizedBox(height: 8),
         MapFloatingControlButton(
           icon: locating ? Icons.gps_fixed_rounded : Icons.my_location_rounded,
-          tooltip: 'Pusatkan ke lokasi saya atau Desa Cantilan',
+          tooltip: 'Pusatkan ke lokasi saya',
           onPressed: onLocate,
         ),
       ],

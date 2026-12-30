@@ -18,6 +18,8 @@ class LocationPickerMap extends StatefulWidget {
     required this.initialLatitude,
     required this.initialLongitude,
     required this.onChanged,
+    this.userLocation,
+    this.onLocateMe,
     this.tileProvider,
     super.key,
   });
@@ -25,6 +27,8 @@ class LocationPickerMap extends StatefulWidget {
   final double initialLatitude;
   final double initialLongitude;
   final void Function(double latitude, double longitude) onChanged;
+  final LatLng? userLocation;
+  final VoidCallback? onLocateMe;
   final TileProvider? tileProvider;
 
   @override
@@ -81,13 +85,12 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
     _moveCamera(next, _zoom);
   }
 
-  void _centerToArea() {
-    const center = LatLng(
-      SimulationAreaBounds.centerLat,
-      SimulationAreaBounds.centerLng,
-    );
-    _selectPoint(center);
-    _moveCamera(center, 16.0);
+  void _locateOrRecenter() {
+    if (widget.onLocateMe != null) {
+      widget.onLocateMe!();
+      return;
+    }
+    _moveCamera(widget.userLocation ?? _selected, 16.0);
   }
 
   @override
@@ -131,6 +134,14 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                   ),
                   MarkerLayer(
                     markers: [
+                      if (widget.userLocation != null)
+                        Marker(
+                          point: widget.userLocation!,
+                          width: 56,
+                          height: 56,
+                          alignment: Alignment.center,
+                          child: const MapUserLocationDot(),
+                        ),
                       Marker(
                         point: _selected,
                         width: 48,
@@ -197,8 +208,8 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                     const SizedBox(height: 6),
                     MapFloatingControlButton(
                       icon: Icons.my_location_rounded,
-                      tooltip: 'Pusatkan ke Desa Cantilan',
-                      onPressed: _centerToArea,
+                      tooltip: 'Pusatkan ke lokasi saya',
+                      onPressed: _locateOrRecenter,
                     ),
                   ],
                 ),

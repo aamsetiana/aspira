@@ -484,5 +484,91 @@ void main() {
         expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'rute akar / saat sudah login sebagai Warga diarahkan ke /beranda',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository(
+          initialProfile: InMemoryAuthRepository.demoWarga,
+        );
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(
+          const AuthState(userId: 'demo-warga-1', loading: false),
+        );
+        addTearDown(authState.dispose);
+        final router = buildRouter(authState, initialLocation: '/');
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'rute akar / saat sudah login sebagai Admin diarahkan ke /admin',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository(
+          initialProfile: InMemoryAuthRepository.demoAdmin,
+        );
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(
+          const AuthState(userId: 'demo-admin-1', isAdmin: true, loading: false),
+        );
+        addTearDown(authState.dispose);
+        final router = buildRouter(authState, initialLocation: '/');
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Dasbor Admin'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'rute akar / dengan ?code= saat belum login menampilkan Pembuka (callback custom scheme iOS)',
+      (tester) async {
+        final authRepo = InMemoryAuthRepository();
+        addTearDown(authRepo.dispose);
+
+        final authState = ValueNotifier(const AuthState(loading: false));
+        addTearDown(authState.dispose);
+        final router = buildRouter(
+          authState,
+          initialLocation: '/?code=oauth-ios-test',
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+            child: MaterialApp.router(
+              theme: buildLightTheme(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Lapor Warga dan Aspirasi'), findsOneWidget);
+      },
+    );
   });
 }

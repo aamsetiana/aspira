@@ -1,11 +1,12 @@
 // ============================================================================
-// ASPIRA — Layanan Lokasi GPS (implementasi: @aamsetiana, Issue #3)
+// ASPIRA — Layanan Lokasi GPS Real-Time (implementasi: @aamsetiana, Issue #3)
 // ----------------------------------------------------------------------------
 // Rujukan: RANCANGAN.md §3.2, §3.3, §6.2
 //
 // Menangani layanan GPS nonaktif, penolakan izin (sementara/permanen),
-// timeout dengan cadangan posisi terakhir, dan penanda akurasi rendah (> 50 m)
-// tanpa memblokir pengiriman laporan (pin tetap dapat digeser manual).
+// timeout dengan cadangan posisi terakhir, penanda akurasi rendah (> 50 m),
+// serta pelacakan posisi real-time via `watchPosition()` tanpa mengunci ke
+// koordinat simulasi.
 // ============================================================================
 
 import 'dart:async';
@@ -25,6 +26,7 @@ typedef CurrentPositionFn = Future<Position> Function({
   required Duration timeout,
 });
 typedef LastKnownPositionFn = Future<Position?> Function();
+typedef PositionStreamFn = Stream<Position> Function();
 typedef OpenLocationSettingsFn = Future<bool> Function();
 
 class LocationPoint {
@@ -45,6 +47,7 @@ class LocationPoint {
 
 abstract interface class LocationService {
   Future<Result<LocationPoint>> getCurrentLocation();
+  Stream<LocationPoint> watchPosition();
   Future<bool> openLocationSettings();
   Future<bool> openAppPermissionSettings();
 }
@@ -56,6 +59,7 @@ class AspiraLocationService implements LocationService {
     LocationPermissionFn? requestPermission,
     CurrentPositionFn? getCurrentPosition,
     LastKnownPositionFn? getLastKnownPosition,
+    PositionStreamFn? getPositionStream,
     OpenLocationSettingsFn? openLocationSettingsFn,
     OpenLocationSettingsFn? openAppSettingsFn,
     this.timeout = const Duration(seconds: 12),
@@ -66,6 +70,7 @@ class AspiraLocationService implements LocationService {
         _getCurrentPosition = getCurrentPosition ?? _defaultGetCurrentPosition,
         _getLastKnownPosition =
             getLastKnownPosition ?? _defaultGetLastKnownPosition,
+        _getPositionStream = getPositionStream ?? _defaultGetPositionStream,
         _openLocationSettingsFn =
             openLocationSettingsFn ?? Geolocator.openLocationSettings,
         _openAppSettingsFn = openAppSettingsFn ?? Geolocator.openAppSettings;
@@ -75,6 +80,7 @@ class AspiraLocationService implements LocationService {
   final LocationPermissionFn _requestPermission;
   final CurrentPositionFn _getCurrentPosition;
   final LastKnownPositionFn _getLastKnownPosition;
+  final PositionStreamFn _getPositionStream;
   final OpenLocationSettingsFn _openLocationSettingsFn;
   final OpenLocationSettingsFn _openAppSettingsFn;
   final Duration timeout;
@@ -97,6 +103,15 @@ class AspiraLocationService implements LocationService {
       // Web dan sebagian platform desktop tidak mendukung getLastKnownPosition.
       return null;
     }
+  }
+
+  static Stream<Position> _defaultGetPositionStream() {
+    return Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    );
   }
 
   static const AppError _serviceDisabledError = AppError(
@@ -142,30 +157,33 @@ class AspiraLocationService implements LocationService {
     );
   }
 
+  Future<AppError?> _ensureReady() async {
+    final enabled = await _isLocationServiceEnabled();
+    if (!enabled) return _serviceDisabledError;
+
+    var permission = await _checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await _requestPermission();
+    }
+
+    switch (permission) {
+      case LocationPermission.denied:
+        return _permissionDeniedError;
+      case LocationPermission.deniedForever:
+        return _permissionPermanentlyDeniedError;
+      case LocationPermission.unableToDetermine:
+        return _locationUnavailableError;
+      case LocationPermission.whileInUse:
+      case LocationPermission.always:
+        return null;
+    }
+  }
+
   @override
   Future<Result<LocationPoint>> getCurrentLocation() async {
     try {
-      final enabled = await _isLocationServiceEnabled();
-      if (!enabled) {
-        return const Failure(_serviceDisabledError);
-      }
-
-      var permission = await _checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await _requestPermission();
-      }
-
-      switch (permission) {
-        case LocationPermission.denied:
-          return const Failure(_permissionDeniedError);
-        case LocationPermission.deniedForever:
-          return const Failure(_permissionPermanentlyDeniedError);
-        case LocationPermission.unableToDetermine:
-          return const Failure(_locationUnavailableError);
-        case LocationPermission.whileInUse:
-        case LocationPermission.always:
-          break;
-      }
+      final readyError = await _ensureReady();
+      if (readyError != null) return Failure(readyError);
 
       final position = await _getCurrentPosition(timeout: timeout);
       return Success(_toPoint(position));
@@ -193,6 +211,36 @@ class AspiraLocationService implements LocationService {
   }
 
   @override
+  Stream<LocationPoint> watchPosition() async* {
+    try {
+      final readyError = await _ensureReady();
+      if (readyError != null) return;
+    } catch (_) {
+      return;
+    }
+
+    try {
+      final initial = await _getCurrentPosition(timeout: timeout);
+      yield _toPoint(initial);
+    } catch (_) {
+      try {
+        final cached = await _getLastKnownPosition();
+        if (cached != null) yield _toPoint(cached);
+      } catch (_) {
+        // Lanjut ke stream posisi bila cache tidak tersedia.
+      }
+    }
+
+    try {
+      await for (final position in _getPositionStream()) {
+        yield _toPoint(position);
+      }
+    } catch (_) {
+      // Hentikan stream secara aman bila platform tidak mendukung pembaruan GPS.
+    }
+  }
+
+  @override
   Future<bool> openLocationSettings() async {
     try {
       return await _openLocationSettingsFn();
@@ -212,16 +260,19 @@ class AspiraLocationService implements LocationService {
 }
 
 class StubLocationService implements LocationService {
+  static const _point = LocationPoint(
+    latitude: SimulationAreaBounds.centerLat,
+    longitude: SimulationAreaBounds.centerLng,
+    accuracyMeters: 8,
+  );
+
   @override
   Future<Result<LocationPoint>> getCurrentLocation() async {
-    return const Success(
-      LocationPoint(
-        latitude: SimulationAreaBounds.centerLat,
-        longitude: SimulationAreaBounds.centerLng,
-        accuracyMeters: 8,
-      ),
-    );
+    return const Success(_point);
   }
+
+  @override
+  Stream<LocationPoint> watchPosition() => Stream.value(_point);
 
   @override
   Future<bool> openLocationSettings() async => false;

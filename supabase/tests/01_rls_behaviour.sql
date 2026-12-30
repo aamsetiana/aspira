@@ -138,12 +138,22 @@ select test.assert('warga TIDAK bisa membuat laporan atas nama orang lain',
             'sampah', 'Laporan palsu atas nama orang lain', -6.9250, 107.7200)
   $$));
 
-select test.assert('laporan di luar wilayah simulasi ditolak',
+select test.assert('laporan dengan koordinat tidak valid ditolak',
   test.expect_error($$
     insert into reports (pelapor_id, kategori, deskripsi, latitude, longitude)
     values ('11111111-1111-1111-1111-111111111111',
-            'sampah', 'Laporan jauh di luar wilayah', -6.1000, 106.8000)
+            'sampah', 'Laporan dengan koordinat tidak valid', -95.0, 200.0)
   $$));
+
+insert into reports (id, pelapor_id, kategori, deskripsi, latitude, longitude)
+values ('aaaaaaaa-0000-0000-0000-000000000099',
+        '11111111-1111-1111-1111-111111111111',
+        'sampah', 'Laporan GPS rill di luar kotak lama', -6.2088, 106.8456);
+
+select test.assert('laporan GPS rill di luar kotak lama diterima',
+  (select count(*) from reports where id = 'aaaaaaaa-0000-0000-0000-000000000099') = 1);
+
+delete from reports where id = 'aaaaaaaa-0000-0000-0000-000000000099';
 
 -- ============================================================================
 -- UJI 3: Warga TIDAK bisa menulis status_history (aturan terpenting)

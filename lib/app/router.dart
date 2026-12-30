@@ -74,6 +74,10 @@ GoRouter buildRouter(
       final auth = authState.value;
       final loc = state.matchedLocation;
       final isAuthRoute = loc == Routes.masuk || loc == Routes.daftar;
+      final isRootOrCallback = loc == '/' ||
+          loc.isEmpty ||
+          loc == Routes.loginCallback ||
+          state.uri.path == '/';
 
       // Selama sesi masih dimuat, tampilkan layar Pembuka agar tidak berkedip
       // ke halaman masuk bagi pengguna yang sebenarnya sudah login.
@@ -82,15 +86,17 @@ GoRouter buildRouter(
       }
 
       if (!auth.isSignedIn) {
-        final hasOAuthPayload = loc == Routes.loginCallback &&
+        // Pada custom scheme `id.ac.aspira.aspira://login-callback?code=...`,
+        // `login-callback` adalah host sehingga path URI-nya adalah `/`.
+        final hasOAuthPayload = isRootOrCallback &&
             (state.uri.queryParameters.containsKey('code') ||
                 state.uri.fragment.contains('access_token'));
         if (hasOAuthPayload) return null;
         return isAuthRoute ? null : Routes.masuk;
       }
 
-      // Sudah masuk tetapi membuka halaman masuk/daftar/pembuka/callback → arahkan sesuai peran.
-      if (isAuthRoute || loc == Routes.pembuka || loc == Routes.loginCallback) {
+      // Sudah masuk tetapi membuka halaman masuk/daftar/pembuka/akar/callback → arahkan sesuai peran.
+      if (isAuthRoute || loc == Routes.pembuka || isRootOrCallback) {
         return auth.isAdmin ? Routes.admin : Routes.beranda;
       }
 
@@ -101,6 +107,10 @@ GoRouter buildRouter(
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const PembukaPage(),
+      ),
       GoRoute(
         path: Routes.pembuka,
         builder: (context, state) => const PembukaPage(),
