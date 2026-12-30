@@ -14,6 +14,7 @@ import '../../../core/errors.dart';
 import '../../../core/result.dart';
 import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
+import '../../auth/data/auth_repository.dart';
 import 'supabase_aspiration_repository.dart';
 
 abstract interface class AspirationRepository {
@@ -292,5 +293,6 @@ final aspirationRepositoryProvider = Provider<AspirationRepository>((ref) {
 
 final aspirationsListProvider =
     StreamProvider.family<List<Aspiration>, AspirationSort>((ref, sort) {
+  ref.watch(currentProfileProvider.select((p) => p?.id));
   return ref.watch(aspirationRepositoryProvider).watchAspirations(sort: sort);
 });

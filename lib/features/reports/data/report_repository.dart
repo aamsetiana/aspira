@@ -56,6 +56,10 @@ abstract interface class ReportRepository {
     ReportStatus? status,
   });
 
+  Stream<List<Report>> watchMyReports(String pelaporId);
+
+  Stream<Report> watchReportDetail(String reportId);
+
   Future<Result<List<Report>>> getMyReports(String pelaporId);
 
   Future<Result<Report>> getReportDetail(String reportId);
@@ -322,6 +326,29 @@ class InMemoryReportRepository implements ReportRepository {
     yield* _controller.stream.map(
       (_) => _filter(category: category, status: status),
     );
+  }
+
+  @override
+  Stream<List<Report>> watchMyReports(String pelaporId) async* {
+    List<Report> selectMine() =>
+        _items.where((r) => r.pelaporId == pelaporId).toList()
+          ..sort((a, b) => b.dibuatPada.compareTo(a.dibuatPada));
+
+    yield selectMine();
+    yield* _controller.stream.map((_) => selectMine());
+  }
+
+  @override
+  Stream<Report> watchReportDetail(String reportId) async* {
+    final initial = await getReportDetail(reportId);
+    yield initial.when(
+      success: (report) => report,
+      failure: (error) => throw error,
+    );
+    await for (final _ in _controller.stream) {
+      final idx = _items.indexWhere((r) => r.id == reportId);
+      if (idx >= 0) yield _items[idx];
+    }
   }
 
   @override
@@ -766,23 +793,17 @@ final reportRepositoryProvider = Provider<ReportRepository>((ref) {
 });
 
 final reportsListProvider = StreamProvider<List<Report>>((ref) {
+  ref.watch(currentProfileProvider.select((p) => p?.id));
   return ref.watch(reportRepositoryProvider).watchReports();
 });
 
-final myReportsProvider = FutureProvider<List<Report>>((ref) async {
-  final profile = ref.watch(currentProfileProvider);
-  if (profile == null) return const [];
-  final result = await ref.watch(reportRepositoryProvider).getMyReports(profile.id);
-  return result.when(
-    success: (data) => data,
-    failure: (error) => throw error,
-  );
+final myReportsProvider = StreamProvider<List<Report>>((ref) {
+  final userId = ref.watch(currentProfileProvider.select((p) => p?.id));
+  if (userId == null) return Stream.value(const <Report>[]);
+  return ref.watch(reportRepositoryProvider).watchMyReports(userId);
 });
 
-final reportDetailProvider = FutureProvider.family<Report, String>((ref, id) async {
-  final result = await ref.watch(reportRepositoryProvider).getReportDetail(id);
-  return result.when(
-    success: (data) => data,
-    failure: (error) => throw error,
-  );
+final reportDetailProvider = StreamProvider.family<Report, String>((ref, id) {
+  ref.watch(currentProfileProvider.select((p) => p?.id));
+  return ref.watch(reportRepositoryProvider).watchReportDetail(id);
 });

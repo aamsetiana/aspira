@@ -49,6 +49,7 @@ run "$ROOT/supabase/tests/00_supabase_shim.sql"
 run "$ROOT/supabase/migrations/0001_initial_schema.sql"
 run "$ROOT/supabase/migrations/0002_rls_and_guards.sql"
 run "$ROOT/supabase/migrations/0004_oauth_profile_name.sql"
+run "$ROOT/supabase/migrations/0005_enable_realtime.sql"
 
 echo "→ Menjalankan pengujian RLS"
 OUT="$(psql -d "$DB" -f "$ROOT/supabase/tests/01_rls_behaviour.sql" 2>&1 || true)"

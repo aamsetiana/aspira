@@ -587,6 +587,36 @@ class SupabaseReportRepository implements ReportRepository {
   }
 
   @override
+  Stream<List<Report>> watchMyReports(String pelaporId) async* {
+    yield await _fetchFiltered(pelaporId: pelaporId);
+    await for (final _ in _refreshController.stream) {
+      try {
+        yield await _fetchFiltered(pelaporId: pelaporId);
+      } catch (_) {
+        // Pertahankan stream tetap hidup saat kegagalan refresh sementara.
+      }
+    }
+  }
+
+  @override
+  Stream<Report> watchReportDetail(String reportId) async* {
+    final initial = await getReportDetail(reportId);
+    yield initial.when(
+      success: (report) => report,
+      failure: (error) => throw error,
+    );
+    await for (final _ in _refreshController.stream) {
+      try {
+        final next = await getReportDetail(reportId);
+        final report = next.dataOrNull;
+        if (report != null) yield report;
+      } catch (_) {
+        // Pertahankan stream tetap hidup saat kegagalan refresh sementara.
+      }
+    }
+  }
+
+  @override
   Future<Result<List<Report>>> getMyReports(String pelaporId) async {
     try {
       final reports = await _fetchFiltered(pelaporId: pelaporId);
