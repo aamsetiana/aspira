@@ -822,4 +822,121 @@ void main() {
       expect(okResp.tanggapan, 'Sudah masuk jadwal minggu depan.');
     });
   });
+
+  group('Stream real-time laporan (watchMyReports & watchReportDetail)', () {
+    test('SupabaseReportRepository.watchMyReports memancarkan perubahan dari event realtime remote', () async {
+      final remote = _FakeReportRemoteDataSource();
+      remote.seedReport(id: 'rep-rt-1', pelaporId: 'warga-1');
+      final repo = SupabaseReportRepository(remote);
+
+      final events = <List<Report>>[];
+      final sub = repo.watchMyReports('warga-1').listen(events.add);
+      addTearDown(() async {
+        repo.dispose();
+        await remote._changes.close();
+        await sub.cancel();
+      });
+
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+      expect(events.last.map((r) => r.id), ['rep-rt-1']);
+
+      // Simulasi perangkat lain mengirim laporan baru untuk warga-1 & perubahan status.
+      remote.seedReport(
+        id: 'rep-rt-2',
+        pelaporId: 'warga-1',
+        status: 'diverifikasi',
+      );
+      remote.seedReport(id: 'rep-other', pelaporId: 'warga-2');
+      remote._changes.add(null);
+      await pumpEventQueue();
+
+      expect(events.length, greaterThanOrEqualTo(2));
+      expect(
+        events.last.map((r) => r.id).toSet(),
+        {'rep-rt-1', 'rep-rt-2'},
+      );
+    });
+
+    test('SupabaseReportRepository.watchReportDetail memancarkan status & riwayat terbaru dari remote', () async {
+      final remote = _FakeReportRemoteDataSource();
+      remote.seedReport(id: 'rep-dt-1', status: 'menunggu');
+      final repo = SupabaseReportRepository(remote);
+
+      final events = <Report>[];
+      final sub = repo.watchReportDetail('rep-dt-1').listen(events.add);
+      addTearDown(() async {
+        repo.dispose();
+        await remote._changes.close();
+        await sub.cancel();
+      });
+
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+      expect(events.last.status, ReportStatus.menunggu);
+
+      final row = remote.reports['rep-dt-1']!;
+      row['status'] = 'diproses';
+      row['status_history'] = [
+        {
+          'id': 'hist-1',
+          'report_id': 'rep-dt-1',
+          'status': 'diproses',
+          'catatan': 'Tim lapangan menuju lokasi.',
+          'dibuat_pada': DateTime(2026, 12, 30, 8, 0).toUtc().toIso8601String(),
+          'admin': {'nama': 'Admin'},
+        },
+      ];
+      remote._changes.add(null);
+      await pumpEventQueue();
+
+      expect(events.length, greaterThanOrEqualTo(2));
+      expect(events.last.status, ReportStatus.diproses);
+      expect(
+        events.last.riwayatStatus.any((h) => h.status == ReportStatus.diproses),
+        isTrue,
+      );
+    });
+
+    test('InMemoryReportRepository.watchMyReports & watchReportDetail memancarkan pembaruan otomatis', () async {
+      final repo = InMemoryReportRepository();
+
+      final mineEvents = <List<Report>>[];
+      final mineSub = repo.watchMyReports('demo-warga-1').listen(mineEvents.add);
+
+      final detailEvents = <Report>[];
+      final detailSub = repo.watchReportDetail('rep-0148').listen(detailEvents.add);
+      addTearDown(() async {
+        repo.dispose();
+        await mineSub.cancel();
+        await detailSub.cancel();
+      });
+
+      await pumpEventQueue();
+      final initialCount = mineEvents.last.length;
+      expect(detailEvents.last.status, ReportStatus.menunggu);
+
+      final created = await repo.createReport(
+        const CreateReportInput(
+          kategori: ReportCategory.lampuMati,
+          deskripsi: 'Lampu taman mati total sejak malam minggu.',
+          latitude: SimulationAreaBounds.centerLat,
+          longitude: SimulationAreaBounds.centerLng,
+        ),
+        pelaporId: 'demo-warga-1',
+      );
+      expect(created.dataOrNull, isNotNull);
+
+      final changed = await repo.changeStatus(
+        reportId: 'rep-0148',
+        nextStatus: ReportStatus.diverifikasi,
+        adminId: 'demo-admin-1',
+      );
+      expect(changed.dataOrNull, isNotNull);
+      await pumpEventQueue();
+
+      expect(mineEvents.last.length, initialCount + 1);
+      expect(detailEvents.last.status, ReportStatus.diverifikasi);
+    });
+  });
 }
