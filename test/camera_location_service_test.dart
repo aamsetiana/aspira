@@ -402,5 +402,44 @@ void main() {
       expect(err.kind, ErrorKind.timeout);
       expect(err.code, 'location_timeout');
     });
+
+    test('watchPosition memancarkan koordinat real-time berurutan tanpa batas kotak simulasi', () async {
+      final controller = StreamController<Position>();
+      final service = AspiraLocationService(
+        isLocationServiceEnabled: () async => true,
+        checkPermission: () async => LocationPermission.whileInUse,
+        getCurrentPosition: ({required timeout}) async => _makePosition(
+          latitude: -6.2088,
+          longitude: 106.8456,
+          accuracy: 6,
+        ),
+        getPositionStream: () => controller.stream,
+      );
+
+      final received = <LocationPoint>[];
+      final sub = service.watchPosition().listen(received.add);
+      addTearDown(() async {
+        await controller.close();
+        await sub.cancel();
+      });
+
+      await pumpEventQueue();
+      expect(received, hasLength(1));
+      expect(received.first.latitude, closeTo(-6.2088, 0.0001));
+      expect(received.first.longitude, closeTo(106.8456, 0.0001));
+      expect(received.first.isInsideServiceArea, isTrue);
+
+      controller.add(
+        _makePosition(latitude: -6.2095, longitude: 106.8462, accuracy: 4),
+      );
+      controller.add(
+        _makePosition(latitude: -6.2102, longitude: 106.8470, accuracy: 5),
+      );
+      await pumpEventQueue();
+
+      expect(received, hasLength(3));
+      expect(received.last.latitude, closeTo(-6.2102, 0.0001));
+      expect(received.last.longitude, closeTo(106.8470, 0.0001));
+    });
   });
 }

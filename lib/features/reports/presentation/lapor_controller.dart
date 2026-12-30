@@ -12,6 +12,9 @@
 // - Fallback draf offline & retry foto gagal tanpa duplikasi laporan
 // ============================================================================
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -34,6 +37,9 @@ class LaporFormState {
     this.photoPermissionError,
     this.latitude = SimulationAreaBounds.centerLat,
     this.longitude = SimulationAreaBounds.centerLng,
+    this.userLatitude,
+    this.userLongitude,
+    this.manualPinOverride = false,
     this.accuracyMeters,
     this.isFetchingLocation = false,
     this.locationError,
@@ -64,6 +70,9 @@ class LaporFormState {
 
   final double latitude;
   final double longitude;
+  final double? userLatitude;
+  final double? userLongitude;
+  final bool manualPinOverride;
   final double? accuracyMeters;
   final bool isFetchingLocation;
   final AppError? locationError;
@@ -136,6 +145,9 @@ class LaporFormState {
     Object? photoPermissionError = _unset,
     double? latitude,
     double? longitude,
+    Object? userLatitude = _unset,
+    Object? userLongitude = _unset,
+    bool? manualPinOverride,
     Object? accuracyMeters = _unset,
     bool? isFetchingLocation,
     Object? locationError = _unset,
@@ -168,6 +180,13 @@ class LaporFormState {
           : photoPermissionError as AppError?,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
+      userLatitude: identical(userLatitude, _unset)
+          ? this.userLatitude
+          : userLatitude as double?,
+      userLongitude: identical(userLongitude, _unset)
+          ? this.userLongitude
+          : userLongitude as double?,
+      manualPinOverride: manualPinOverride ?? this.manualPinOverride,
       accuracyMeters: identical(accuracyMeters, _unset)
           ? this.accuracyMeters
           : accuracyMeters as double?,
@@ -208,12 +227,82 @@ class LaporFormState {
 class LaporController extends Notifier<LaporFormState> {
   static const _uuid = Uuid();
   bool _alive = true;
+  StreamSubscription<LocationPoint>? _locationSub;
 
   @override
   LaporFormState build() {
     _alive = true;
-    ref.onDispose(() => _alive = false);
+    ref.onDispose(() {
+      _alive = false;
+      _locationSub?.cancel();
+      _locationSub = null;
+    });
     return const LaporFormState();
+  }
+
+  double _approxDistanceMeters(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const r = 6371000.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLng = (lng2 - lng1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  }
+
+  void _startLiveLocationTracking() {
+    if (_locationSub != null) return;
+    _locationSub = ref.read(locationServiceProvider).watchPosition().listen(
+      (point) {
+        if (!_alive) return;
+        final prevLat = state.latitude;
+        final prevLng = state.longitude;
+        if (state.manualPinOverride) {
+          state = state.copyWith(
+            userLatitude: point.latitude,
+            userLongitude: point.longitude,
+          );
+          return;
+        }
+        final movedSignificantly = _approxDistanceMeters(
+              prevLat,
+              prevLng,
+              point.latitude,
+              point.longitude,
+            ) >
+            15;
+        state = state.copyWith(
+          latitude: point.latitude,
+          longitude: point.longitude,
+          userLatitude: point.latitude,
+          userLongitude: point.longitude,
+          accuracyMeters: point.accuracyMeters,
+          locationError: null,
+        );
+        if (state.alamat.isEmpty || movedSignificantly) {
+          unawaited(
+            _refreshAddressAndNearby(point.latitude, point.longitude),
+          );
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  void _onEnterLocationStep() {
+    _startLiveLocationTracking();
+    if (!state.manualPinOverride && state.userLatitude == null) {
+      unawaited(fetchGpsLocation());
+    } else {
+      unawaited(checkNearbyReports());
+    }
   }
 
   void selectCategory(ReportCategory category) {
@@ -225,7 +314,7 @@ class LaporController extends Notifier<LaporFormState> {
     if (target <= state.currentStep) {
       state = state.copyWith(currentStep: target, submitError: null);
       if (target == 2) {
-        checkNearbyReports();
+        _onEnterLocationStep();
       }
       return;
     }
@@ -234,7 +323,7 @@ class LaporController extends Notifier<LaporFormState> {
     }
     state = state.copyWith(currentStep: target, submitError: null);
     if (target == 2) {
-      checkNearbyReports();
+      _onEnterLocationStep();
     }
   }
 
@@ -244,7 +333,7 @@ class LaporController extends Notifier<LaporFormState> {
     final next = state.currentStep + 1;
     state = state.copyWith(currentStep: next, submitError: null);
     if (next == 2) {
-      checkNearbyReports();
+      _onEnterLocationStep();
     }
   }
 
@@ -371,6 +460,9 @@ class LaporController extends Notifier<LaporFormState> {
     state = state.copyWith(
       latitude: point.latitude,
       longitude: point.longitude,
+      userLatitude: point.latitude,
+      userLongitude: point.longitude,
+      manualPinOverride: false,
       accuracyMeters: point.accuracyMeters,
       isFetchingLocation: false,
       locationError: null,
@@ -382,6 +474,7 @@ class LaporController extends Notifier<LaporFormState> {
     state = state.copyWith(
       latitude: latitude,
       longitude: longitude,
+      manualPinOverride: true,
       accuracyMeters: null,
       locationError: null,
     );
@@ -715,6 +808,8 @@ class LaporController extends Notifier<LaporFormState> {
   }
 
   void reset() {
+    _locationSub?.cancel();
+    _locationSub = null;
     state = const LaporFormState();
   }
 }

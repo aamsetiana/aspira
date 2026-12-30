@@ -50,6 +50,7 @@ run "$ROOT/supabase/migrations/0001_initial_schema.sql"
 run "$ROOT/supabase/migrations/0002_rls_and_guards.sql"
 run "$ROOT/supabase/migrations/0004_oauth_profile_name.sql"
 run "$ROOT/supabase/migrations/0005_enable_realtime.sql"
+run "$ROOT/supabase/migrations/0006_allow_realtime_gps_location.sql"
 
 echo "→ Menjalankan pengujian RLS"
 OUT="$(psql -d "$DB" -f "$ROOT/supabase/tests/01_rls_behaviour.sql" 2>&1 || true)"
@@ -68,7 +69,7 @@ echo "────────────────────────�
 # Tanpa ini, menghapus uji secara rapi (SQL tetap valid) akan membuat skrip
 # "lulus" dengan lebih sedikit pengujian — kegagalan yang tidak terlihat.
 # Bila Anda menambah/menghapus uji dengan sengaja, ubah angka ini.
-HARAP_LULUS="${ASPIRA_EXPECTED_PASS:-35}"
+HARAP_LULUS="${ASPIRA_EXPECTED_PASS:-36}"
 
 if [ "$FAIL" -gt 0 ] || [ "$ERRORS" -gt 0 ]; then
   echo "✗ Ada pengujian yang gagal." >&2

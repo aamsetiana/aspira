@@ -10,6 +10,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/breakpoints.dart';
@@ -169,18 +170,21 @@ class _LaporPageState extends ConsumerState<LaporPage> {
                       ),
                       const SizedBox(width: 24),
                       Expanded(
-                        child: ListView(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.only(bottom: 32),
-                          children: [
-                            content,
-                            if (state.savedReport == null) ...[
-                              const SizedBox(height: 16),
-                              _StepActionBar(
-                                state: state,
-                                controller: controller,
-                              ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              content,
+                              if (state.savedReport == null) ...[
+                                const SizedBox(height: 16),
+                                _StepActionBar(
+                                  state: state,
+                                  controller: controller,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -962,6 +966,11 @@ class _StepLokasi extends StatelessWidget {
         LocationPickerMap(
           initialLatitude: state.latitude,
           initialLongitude: state.longitude,
+          userLocation: (state.userLatitude != null &&
+                  state.userLongitude != null)
+              ? LatLng(state.userLatitude!, state.userLongitude!)
+              : null,
+          onLocateMe: controller.fetchGpsLocation,
           onChanged: controller.updateLocation,
         ),
         const SizedBox(height: 8),
@@ -974,7 +983,7 @@ class _StepLokasi extends StatelessWidget {
           const _InlineCallout(
             icon: Icons.wrong_location_outlined,
             message:
-                'Titik berada di luar wilayah layanan simulasi. Pilih lokasi di dalam area untuk melanjutkan.',
+                'Koordinat lokasi tidak valid. Aktifkan GPS atau pilih titik lokasi di peta.',
             isError: true,
           ),
         ],

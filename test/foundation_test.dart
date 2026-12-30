@@ -92,7 +92,7 @@ void main() {
   });
 
   group('Wilayah simulasi & aturan transisi', () {
-    test('isInsideSimulationArea memvalidasi kotak batas aspira_area_bounds', () {
+    test('isInsideSimulationArea memvalidasi koordinat bumi WGS-84 yang sah', () {
       expect(
         isInsideSimulationArea(
           SimulationAreaBounds.centerLat,
@@ -100,7 +100,11 @@ void main() {
         ),
         isTrue,
       );
-      expect(isInsideSimulationArea(-6.5000, 107.7200), isFalse);
+      expect(isInsideSimulationArea(-6.5000, 107.7200), isTrue);
+      expect(isInsideSimulationArea(-6.2088, 106.8456), isTrue);
+      expect(isInsideSimulationArea(-95.0, 107.7200), isFalse);
+      expect(isInsideSimulationArea(-6.2088, 200.0), isFalse);
+      expect(isInsideSimulationArea(double.nan, 107.7200), isFalse);
     });
 
     test('allowedNextTransitions mengikuti RANCANGAN §6.1', () {

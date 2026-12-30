@@ -7,12 +7,14 @@
 // regresi Panel Admin.
 // ============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:aspira/app/router.dart';
 import 'package:aspira/app/theme.dart';
 import 'package:aspira/core/area_bounds.dart';
+import 'package:aspira/core/result.dart';
 import 'package:aspira/features/admin/presentation/dasbor_admin_page.dart';
 import 'package:aspira/features/admin/presentation/kelola_aspirasi_page.dart';
 import 'package:aspira/features/admin/presentation/kelola_laporan_page.dart';
@@ -20,6 +22,8 @@ import 'package:aspira/features/admin/presentation/pengaturan_admin_page.dart';
 import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/reports/presentation/peta_page.dart';
 import 'package:aspira/features/reports/presentation/widgets/location_picker_map.dart';
+import 'package:aspira/features/reports/presentation/widgets/map_style.dart';
+import 'package:aspira/services/location_service.dart';
 import 'package:aspira/shared/providers/theme_provider.dart';
 import 'package:aspira/shared/widgets/app_shell.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -38,6 +42,34 @@ class _FakeTileProvider extends TileProvider {
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
     return MemoryImage(_transparentPng);
   }
+}
+
+class _FakeLiveLocationService implements LocationService {
+  final _controller = StreamController<LocationPoint>.broadcast();
+  LocationPoint current = const LocationPoint(
+    latitude: -6.2088,
+    longitude: 106.8456,
+    accuracyMeters: 6,
+  );
+
+  void emit(LocationPoint point) {
+    current = point;
+    _controller.add(point);
+  }
+
+  Future<void> dispose() => _controller.close();
+
+  @override
+  Future<Result<LocationPoint>> getCurrentLocation() async => Success(current);
+
+  @override
+  Stream<LocationPoint> watchPosition() => _controller.stream;
+
+  @override
+  Future<bool> openLocationSettings() async => true;
+
+  @override
+  Future<bool> openAppPermissionSettings() async => true;
 }
 
 void _setViewport(WidgetTester tester, Size size) {
@@ -285,5 +317,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tanggapan aspirasi berhasil disimpan.'), findsOneWidget);
+  });
+
+  testWidgets('PetaPage mengikuti lokasi GPS real-time di luar kotak simulasi lama', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(1280, 800));
+    final liveLoc = _FakeLiveLocationService();
+    addTearDown(liveLoc.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [locationServiceProvider.overrideWithValue(liveLoc)],
+        child: MaterialApp(
+          theme: buildLightTheme(),
+          darkTheme: buildDarkTheme(),
+          home: PetaPage(tileProvider: _FakeTileProvider()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    liveLoc.emit(
+      const LocationPoint(
+        latitude: -6.2088,
+        longitude: 106.8456,
+        accuracyMeters: 5,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final controller = tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController!;
+    expect(find.byType(MapUserLocationDot), findsOneWidget);
+    expect(controller.camera.center.latitude, closeTo(-6.2088, 0.0005));
+    expect(controller.camera.center.longitude, closeTo(106.8456, 0.0005));
+
+    // Pembaruan posisi berikutnya tetap menggeser titik biru real-time.
+    liveLoc.emit(
+      const LocationPoint(
+        latitude: -6.2095,
+        longitude: 106.8462,
+        accuracyMeters: 4,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final markerLayer = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
+    final userMarker = markerLayer.markers.firstWhere(
+      (m) => m.child is MapUserLocationDot,
+    );
+    expect(userMarker.point.latitude, closeTo(-6.2095, 0.0001));
+    expect(userMarker.point.longitude, closeTo(106.8462, 0.0001));
   });
 }
