@@ -1,0 +1,289 @@
+// ============================================================================
+// ASPIRA — Uji Widget Peta & Panel Admin (Issues #9, #10, #11)
+// ----------------------------------------------------------------------------
+// Memverifikasi tidak ada RenderFlex overflow di 360×800, 800×600, dan
+// 1280×800 (Cerah & Gelap), atribusi satelit Esri & toggle OSM, interaksi pin
+// tanpa menggeser kamera, filter/pencarian peta, LocationPickerMap, serta
+// regresi Panel Admin.
+// ============================================================================
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:aspira/app/router.dart';
+import 'package:aspira/app/theme.dart';
+import 'package:aspira/core/area_bounds.dart';
+import 'package:aspira/features/admin/presentation/dasbor_admin_page.dart';
+import 'package:aspira/features/admin/presentation/kelola_aspirasi_page.dart';
+import 'package:aspira/features/admin/presentation/kelola_laporan_page.dart';
+import 'package:aspira/features/admin/presentation/pengaturan_admin_page.dart';
+import 'package:aspira/features/auth/data/auth_repository.dart';
+import 'package:aspira/features/reports/presentation/peta_page.dart';
+import 'package:aspira/features/reports/presentation/widgets/location_picker_map.dart';
+import 'package:aspira/shared/providers/theme_provider.dart';
+import 'package:aspira/shared/widgets/app_shell.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FakeTileProvider extends TileProvider {
+  _FakeTileProvider();
+
+  static final Uint8List _transparentPng = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  );
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return MemoryImage(_transparentPng);
+  }
+}
+
+void _setViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
+Widget _wrap(Widget child, {AuthRepository? authRepo, ThemeMode? mode}) {
+  return ProviderScope(
+    overrides: [
+      if (authRepo != null) authRepositoryProvider.overrideWithValue(authRepo),
+    ],
+    child: Consumer(
+      builder: (context, ref, _) => MaterialApp(
+        theme: buildLightTheme(),
+        darkTheme: buildDarkTheme(),
+        themeMode: mode ?? ref.watch(themeModeProvider),
+        home: child,
+      ),
+    ),
+  );
+}
+
+void main() {
+  const viewports = <String, Size>{
+    'compact 360×800': Size(360, 800),
+    'medium 800×600': Size(800, 600),
+    'expanded 1280×800': Size(1280, 800),
+  };
+
+  for (final entry in viewports.entries) {
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'PetaPage di AppShell bebas overflow & atribusi satelit tampil (${entry.key}, ${mode.name})',
+        (tester) async {
+          _setViewport(tester, entry.value);
+          await tester.pumpWidget(
+            _wrap(
+              AppShell(
+                isAdmin: false,
+                currentLocation: Routes.peta,
+                child: PetaPage(tileProvider: _FakeTileProvider()),
+              ),
+              mode: mode,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.textContaining('Esri'), findsOneWidget);
+          expect(find.text('Lihat Detail'), findsOneWidget);
+          // Identitas pelapor tidak boleh tampil di peta publik.
+          expect(find.text('Sari Wulandari'), findsNothing);
+
+          if (entry.value.width < 600) {
+            final detailRect = tester.getRect(find.text('Lihat Detail'));
+            final dockItemRect = tester.getRect(find.text('Beranda'));
+            expect(detailRect.bottom, lessThan(dockItemRect.top));
+          }
+        },
+      );
+    }
+
+    testWidgets('KelolaLaporanPage adaptif tanpa overflow (${entry.key})', (
+      tester,
+    ) async {
+      _setViewport(tester, entry.value);
+      await tester.pumpWidget(_wrap(const KelolaLaporanPage()));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Kelola laporan'), findsOneWidget);
+      expect(find.text('Ubah status'), findsWidgets);
+    });
+
+    testWidgets(
+      'DasborAdminPage tampilkan KPI & grafik tanpa overflow (${entry.key})',
+      (tester) async {
+        _setViewport(tester, entry.value);
+        await tester.pumpWidget(_wrap(const DasborAdminPage()));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Dasbor Admin'), findsOneWidget);
+        expect(find.text('Laporan per kategori'), findsOneWidget);
+      },
+    );
+
+    testWidgets('KelolaAspirasiPage adaptif tanpa overflow (${entry.key})', (
+      tester,
+    ) async {
+      _setViewport(tester, entry.value);
+      await tester.pumpWidget(_wrap(const KelolaAspirasiPage()));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Kelola aspirasi'), findsOneWidget);
+    });
+  }
+
+  testWidgets('PetaPage toggle lapisan Satelit <-> OpenStreetMap', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    await tester.pumpWidget(_wrap(PetaPage(tileProvider: _FakeTileProvider())));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Citra © Esri, Maxar, Earthstar'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.layers_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.layers_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Citra © Esri, Maxar, Earthstar'), findsOneWidget);
+  });
+
+  testWidgets(
+    'PetaPage memilih laporan lain tidak menggeser kamera peta',
+    (tester) async {
+      _setViewport(tester, const Size(1280, 800));
+      await tester.pumpWidget(
+        _wrap(PetaPage(tileProvider: _FakeTileProvider())),
+      );
+      await tester.pumpAndSettle();
+
+      final controller = tester
+          .widget<FlutterMap>(find.byType(FlutterMap))
+          .mapController!;
+      final beforeCenter = controller.camera.center;
+
+      expect(find.textContaining('#A-0148'), findsWidgets);
+      await tester.tap(find.textContaining('#A-0142').first);
+      await tester.pumpAndSettle();
+
+      final afterCenter = controller.camera.center;
+      expect(afterCenter.latitude, closeTo(beforeCenter.latitude, 0.000001));
+      expect(afterCenter.longitude, closeTo(beforeCenter.longitude, 0.000001));
+      expect(find.textContaining('#A-0142'), findsWidgets);
+    },
+  );
+
+  testWidgets('PetaPage filter kategori dan pencarian memfilter daftar', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(1280, 800));
+    await tester.pumpWidget(_wrap(PetaPage(tileProvider: _FakeTileProvider())));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Lampu ('));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lampu Mati'), findsWidgets);
+
+    await tester.tap(find.textContaining('Semua ('));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '0148');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#A-0148'), findsWidgets);
+    expect(find.textContaining('#A-0142'), findsNothing);
+  });
+
+  testWidgets(
+    'LocationPickerMap atribusi satelit, toggle OSM, dan onChanged',
+    (tester) async {
+      _setViewport(tester, const Size(420, 700));
+      double? updatedLat;
+      double? updatedLng;
+
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: LocationPickerMap(
+                initialLatitude: SimulationAreaBounds.centerLat,
+                initialLongitude: SimulationAreaBounds.centerLng,
+                tileProvider: _FakeTileProvider(),
+                onChanged: (lat, lng) {
+                  updatedLat = lat;
+                  updatedLng = lng;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Citra © Esri, Maxar, Earthstar'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.layers_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+
+      await tester.tap(find.text('Geser halus'));
+      await tester.pumpAndSettle();
+      expect(updatedLat, isNotNull);
+      expect(updatedLng, isNotNull);
+    },
+  );
+
+  testWidgets('PengaturanAdminPage bisa mengganti mode tema', (tester) async {
+    _setViewport(tester, const Size(1280, 800));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoAdmin,
+    );
+    addTearDown(authRepo.dispose);
+
+    await tester.pumpWidget(
+      _wrap(const PengaturanAdminPage(), authRepo: authRepo),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Pengaturan panel'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ganti mode tampilan'));
+    await tester.tap(find.text('Ganti mode tampilan'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('KelolaAspirasiPage menyimpan tanggapan admin di desktop', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(1280, 800));
+    await tester.pumpWidget(_wrap(const KelolaAspirasiPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Diterima').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Usulan diterima dan masuk agenda minggu depan.',
+    );
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
+    await tester.tap(find.text('Kirim tanggapan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tanggapan aspirasi berhasil disimpan.'), findsOneWidget);
+  });
+}
