@@ -58,6 +58,9 @@ const _$ReportCategoryEnumMap = {
   ReportCategory.jalanRusak: 'jalan_rusak',
   ReportCategory.lampuMati: 'lampu_mati',
   ReportCategory.sampah: 'sampah',
+  ReportCategory.drainase: 'drainase',
+  ReportCategory.fasilitasUmum: 'fasilitas_umum',
+  ReportCategory.lainnya: 'lainnya',
 };
 
 const _$ReportStatusEnumMap = {

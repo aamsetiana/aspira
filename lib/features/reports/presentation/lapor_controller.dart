@@ -32,6 +32,7 @@ class LaporFormState {
   const LaporFormState({
     this.currentStep = 0,
     this.kategori,
+    this.kategoriLainnya = '',
     this.photos = const [],
     this.isPickingPhoto = false,
     this.photoPermissionError,
@@ -64,6 +65,7 @@ class LaporFormState {
 
   final int currentStep;
   final ReportCategory? kategori;
+  final String kategoriLainnya;
   final List<PickedPhoto> photos;
   final bool isPickingPhoto;
   final AppError? photoPermissionError;
@@ -110,12 +112,12 @@ class LaporFormState {
   bool get isFullySubmitted =>
       savedReport != null && failedPhotoIndices.isEmpty;
 
-  int get combinedDeskripsiLength {
-    final desc = deskripsi.trim();
-    final pat = patokan.trim();
-    if (pat.isEmpty) return desc.length;
-    return '$desc\nPatokan: $pat'.length;
-  }
+  int get combinedDeskripsiLength => formatReportDescription(
+    deskripsi: deskripsi,
+    kategoriLainnya:
+        kategori == ReportCategory.lainnya ? kategoriLainnya : null,
+    patokan: patokan,
+  ).length;
 
   bool canAdvanceFrom(int step) => switch (step) {
     0 => kategori != null,
@@ -140,6 +142,7 @@ class LaporFormState {
   LaporFormState copyWith({
     int? currentStep,
     Object? kategori = _unset,
+    String? kategoriLainnya,
     List<PickedPhoto>? photos,
     bool? isPickingPhoto,
     Object? photoPermissionError = _unset,
@@ -173,6 +176,7 @@ class LaporFormState {
       currentStep: currentStep ?? this.currentStep,
       kategori:
           identical(kategori, _unset) ? this.kategori : kategori as ReportCategory?,
+      kategoriLainnya: kategoriLainnya ?? this.kategoriLainnya,
       photos: photos ?? this.photos,
       isPickingPhoto: isPickingPhoto ?? this.isPickingPhoto,
       photoPermissionError: identical(photoPermissionError, _unset)
@@ -306,7 +310,16 @@ class LaporController extends Notifier<LaporFormState> {
   }
 
   void selectCategory(ReportCategory category) {
-    state = state.copyWith(kategori: category, submitError: null);
+    state = state.copyWith(
+      kategori: category,
+      kategoriLainnya:
+          category == ReportCategory.lainnya ? state.kategoriLainnya : '',
+      submitError: null,
+    );
+  }
+
+  void updateKategoriLainnya(String value) {
+    state = state.copyWith(kategoriLainnya: value, submitError: null);
   }
 
   void goToStep(int target) {
@@ -615,6 +628,10 @@ class LaporController extends Notifier<LaporFormState> {
     final draft = ReportDraft(
       id: id,
       kategori: category,
+      kategoriLainnya: category == ReportCategory.lainnya &&
+              state.kategoriLainnya.trim().isNotEmpty
+          ? state.kategoriLainnya.trim()
+          : null,
       deskripsi: state.deskripsi.trim(),
       latitude: state.latitude,
       longitude: state.longitude,
@@ -688,6 +705,10 @@ class LaporController extends Notifier<LaporFormState> {
 
     final input = CreateReportInput(
       kategori: kategori,
+      kategoriLainnya: kategori == ReportCategory.lainnya &&
+              state.kategoriLainnya.trim().isNotEmpty
+          ? state.kategoriLainnya.trim()
+          : null,
       deskripsi: state.deskripsi.trim(),
       latitude: state.latitude,
       longitude: state.longitude,

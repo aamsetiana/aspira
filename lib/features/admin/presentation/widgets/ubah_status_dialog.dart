@@ -280,6 +280,7 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
     required AspiraThemeTokens tokens,
     required ColorScheme scheme,
     required CameraService camera,
+    required ReportStatus currentStatus,
     required List<ReportStatus> allowed,
     required ReportStatus? effectiveSelected,
     required bool isFinal,
@@ -301,6 +302,11 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
               fontWeight: FontWeight.w700,
               color: tokens.textPrimary,
             ),
+          ),
+          const SizedBox(height: 12),
+          StatusStageStepper.report(
+            currentStatus: currentStatus,
+            targetStatus: effectiveSelected,
           ),
           if (isFinal) ...[
             const SizedBox(height: 12),
@@ -328,15 +334,14 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final tileWidth = (constraints.maxWidth - 10) / 2;
+                final fullWidth = allowed.length == 1 || tileWidth < 140;
                 return Wrap(
                   spacing: 10,
                   runSpacing: 10,
                   children: [
                     for (final status in allowed)
                       SizedBox(
-                        width: tileWidth < 126
-                            ? constraints.maxWidth
-                            : tileWidth,
+                        width: fullWidth ? constraints.maxWidth : tileWidth,
                         child: _StatusOptionTile(
                           status: status,
                           selected: effectiveSelected == status,
@@ -644,6 +649,7 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
       tokens: tokens,
       scheme: scheme,
       camera: camera,
+      currentStatus: report.status,
       allowed: allowed,
       effectiveSelected: effectiveSelected,
       isFinal: isFinal,
@@ -880,6 +886,9 @@ class _StatusOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
     final colors = tokens.statusForReport(status);
+    final stageBadge = status.stageIndex >= 0
+        ? 'Tahap ${status.stageIndex + 1}'
+        : 'Cabang';
 
     return Material(
       color: selected ? tokens.glassRose : tokens.glass,
@@ -894,34 +903,78 @@ class _StatusOptionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: enabled ? onTap : null,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: colors.fg,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    status.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? tokens.textPrimary : colors.fg,
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.fg,
+                        shape: BoxShape.circle,
+                      ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        status.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? tokens.textPrimary : colors.fg,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected ? tokens.accentContainer : colors.bg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: selected ? tokens.accent : colors.border,
+                        ),
+                      ),
+                      child: Text(
+                        stageBadge,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? tokens.onAccentContainer
+                              : colors.fg,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    if (selected) ...[
+                      const SizedBox(width: 4),
+                      Icon(Icons.check_rounded, size: 16, color: tokens.accent),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  status.nextStageGuidance,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    color: tokens.textMuted,
                   ),
                 ),
-                if (selected)
-                  Icon(Icons.check_rounded, size: 16, color: tokens.accent),
               ],
             ),
           ),

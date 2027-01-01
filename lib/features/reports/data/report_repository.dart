@@ -89,11 +89,20 @@ abstract interface class ReportRepository {
     PhotoKind kind = PhotoKind.bukti,
   });
 
-  /// Memperbarui deskripsi/alamat laporan milik sendiri (hanya saat status `Menunggu`).
+  /// Memperbarui kategori/deskripsi/alamat/lokasi laporan milik sendiri (hanya saat status `Menunggu`).
   Future<Result<Report>> updateMyReport({
     required String reportId,
+    ReportCategory? kategori,
     required String deskripsi,
     String? alamat,
+    double? latitude,
+    double? longitude,
+  });
+
+  /// Menghapus satu foto bukti milik sendiri (hanya saat status `Menunggu`).
+  Future<Result<Report>> deleteReportPhoto({
+    required String reportId,
+    required String photoId,
   });
 
   Future<Result<void>> deleteReport(String reportId);
@@ -449,9 +458,13 @@ class InMemoryReportRepository implements ReportRepository {
       pelaporId: pelaporId,
       pelaporDisamarkan: 'Warga',
       kategori: input.kategori,
-      deskripsi: input.patokan != null && input.patokan!.trim().isNotEmpty
-          ? '$desc\nPatokan: ${input.patokan!.trim()}'
-          : desc,
+      deskripsi: formatReportDescription(
+        deskripsi: desc,
+        kategoriLainnya: input.kategori == ReportCategory.lainnya
+            ? input.kategoriLainnya
+            : null,
+        patokan: input.patokan,
+      ),
       latitude: input.latitude,
       longitude: input.longitude,
       alamat: input.alamat,
@@ -502,6 +515,7 @@ class InMemoryReportRepository implements ReportRepository {
         deskripsi: input.deskripsi,
         latitude: input.latitude,
         longitude: input.longitude,
+        kategoriLainnya: input.kategoriLainnya,
         alamat: input.alamat,
         patokan: input.patokan,
         fotoPaths: effectivePaths,
@@ -571,8 +585,11 @@ class InMemoryReportRepository implements ReportRepository {
   @override
   Future<Result<Report>> updateMyReport({
     required String reportId,
+    ReportCategory? kategori,
     required String deskripsi,
     String? alamat,
+    double? latitude,
+    double? longitude,
   }) async {
     final cleanDesc = deskripsi.trim();
     if (cleanDesc.length < 10) {
@@ -580,6 +597,15 @@ class InMemoryReportRepository implements ReportRepository {
         AppError(
           kind: ErrorKind.validation,
           message: 'Deskripsi laporan minimal 10 karakter.',
+          code: '23514',
+        ),
+      );
+    }
+    if (cleanDesc.length > 1000) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Deskripsi laporan maksimal 1000 karakter.',
           code: '23514',
         ),
       );
@@ -605,9 +631,76 @@ class InMemoryReportRepository implements ReportRepository {
         ),
       );
     }
+    final nextLat = latitude ?? current.latitude;
+    final nextLng = longitude ?? current.longitude;
+    if ((latitude != null || longitude != null) &&
+        !isInsideSimulationArea(nextLat, nextLng)) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Titik lokasi berada di luar batas wilayah layanan.',
+          code: '23514',
+        ),
+      );
+    }
     final updated = current.copyWith(
+      kategori: kategori ?? current.kategori,
       deskripsi: cleanDesc,
-      alamat: alamat ?? current.alamat,
+      alamat: alamat == null
+          ? current.alamat
+          : alamat.trim().isEmpty
+              ? null
+              : alamat.trim(),
+      latitude: nextLat,
+      longitude: nextLng,
+      diperbaruiPada: DateTime.now(),
+    );
+    _items[idx] = updated;
+    _emit();
+    return Success(updated);
+  }
+
+  @override
+  Future<Result<Report>> deleteReportPhoto({
+    required String reportId,
+    required String photoId,
+  }) async {
+    final idx = _items.indexWhere((r) => r.id == reportId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.notFound,
+          message: 'Laporan tidak ditemukan.',
+          code: 'P0002',
+        ),
+      );
+    }
+    final current = _items[idx];
+    if (current.status != ReportStatus.menunggu) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Foto tidak dapat dihapus karena laporan sudah diterima atau ditangani admin.',
+        ),
+      );
+    }
+    final photoIdx = current.fotos.indexWhere((p) => p.id == photoId);
+    if (photoIdx < 0 || current.fotos[photoIdx].jenis != PhotoKind.bukti) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message: 'Foto bukti tidak ditemukan atau tidak dapat dihapus.',
+        ),
+      );
+    }
+    final updated = current.copyWith(
+      fotos: [
+        for (final p in current.fotos)
+          if (p.id != photoId) p,
+      ],
       diperbaruiPada: DateTime.now(),
     );
     _items[idx] = updated;
@@ -625,6 +718,18 @@ class InMemoryReportRepository implements ReportRepository {
           code: 'rls_blocked',
           message:
               'Anda tidak memiliki izin untuk menghapus laporan ini atau data tidak ditemukan.',
+        ),
+      );
+    }
+    final current = _items[idx];
+    if (current.status != ReportStatus.menunggu ||
+        current.riwayatStatus.any((e) => e.status != ReportStatus.menunggu)) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Laporan tidak dapat dihapus karena sudah diterima atau ditangani admin.',
         ),
       );
     }

@@ -871,7 +871,7 @@ text(j_m, 0, 0, "Masuk untuk melapor dan memantau\ntindak lanjut warga bersama."
      size=14, color=LEMAH, align="center", sizingH="fill", lh=20)
 
 for judul, nilai, punya_mata in (
-    ("Email", "nama@email.com", False),
+    ("Email", "Masukkan email Anda", False),
     ("Kata sandi", "Masukkan kata sandi Anda", True),
 ):
     kf = frame(badan_m, 0, 0, W - 48, None, "Grup " + judul, fill="transparent",
@@ -941,7 +941,9 @@ for nama, ik, sub, on in (
         ("Jalan rusak", "jalan", "Lubang, retak, atau aspal ambles", True),
         ("Lampu jalan mati", "lampu", "Penerangan padam atau redup", False),
         ("Tumpukan sampah", "sampah", "Sampah menumpuk di area umum", False),
-        ("Saluran & drainase", "air", "Got tersumbat atau genangan air", False)):
+        ("Saluran & drainase", "air", "Got tersumbat atau genangan air", False),
+        ("Fasilitas umum", "beranda", "Taman, halte, jembatan, atau pos ronda", False),
+        ("Lainnya", "tambah", "Masalah lingkungan atau layanan lain", False)):
     kartu = kartu_kaca(b1, 0, 0, W - 40, None, "Pilihan " + nama,
                        isi=KACA_MAWAR if on else KACA, radius=20,
                        blur=16 if on else 0, bayang=False, layout="horizontal",

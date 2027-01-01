@@ -204,6 +204,31 @@ class _FakeReportRemoteDataSource implements ReportRemoteDataSource {
     });
   }
 
+  final List<String> removedStoragePaths = [];
+
+  @override
+  Future<List<Map<String, Object?>>> deleteReportPhotoRow(
+    String photoId,
+  ) async {
+    if (blockDeletesSilently) return const [];
+    for (final report in reports.values) {
+      final photos = report['report_photos']! as List<Map<String, Object?>>;
+      final idx = photos.indexWhere((p) => p['id'] == photoId);
+      if (idx >= 0) {
+        final removed = photos.removeAt(idx);
+        return [
+          {'id': removed['id'], 'jalur_file': removed['jalur_file']},
+        ];
+      }
+    }
+    return const [];
+  }
+
+  @override
+  Future<void> removeStorageObjects(List<String> paths) async {
+    removedStoragePaths.addAll(paths);
+  }
+
   @override
   Future<bool> hasUserSupportedReport({
     required String reportId,
@@ -267,11 +292,14 @@ class _FakeAspirationRemoteDataSource implements AspirationRemoteDataSource {
   String? currentUserId = 'warga-1';
 
   final Map<String, Map<String, Object?>> rows = {};
+  final List<Map<String, Object?>> histories = [];
   bool blockUpdatesSilently = false;
+  bool blockDeletesSilently = false;
   bool blockSupportDeleteSilently = false;
   bool throwDuplicateOnSupportInsert = false;
   final _changes = StreamController<void>.broadcast();
   int _nextId = 1;
+  int _nextHistoryId = 1;
 
   void seed({
     required String id,
@@ -333,7 +361,38 @@ class _FakeAspirationRemoteDataSource implements AspirationRemoteDataSource {
     Map<String, Object?> values,
   ) async {
     if (blockUpdatesSilently || !rows.containsKey(aspirationId)) return const [];
-    rows[aspirationId]!.addAll(values);
+    final row = rows[aspirationId]!;
+    final previousStatus = row['status'];
+    row.addAll(values);
+    if (values.containsKey('status') && values['status'] != previousStatus) {
+      histories.add({
+        'id': 'ash-${_nextHistoryId++}',
+        'aspiration_id': aspirationId,
+        'status': values['status'],
+        'catatan': values['tanggapan'],
+        'admin_id': 'admin-1',
+        'dibuat_pada': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    return [
+      {'id': aspirationId},
+    ];
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> fetchAspirationHistories({
+    String? aspirationId,
+  }) async {
+    if (aspirationId == null) return List.of(histories);
+    return histories.where((h) => h['aspiration_id'] == aspirationId).toList();
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> deleteAspirationRow(
+    String aspirationId,
+  ) async {
+    if (blockDeletesSilently || !rows.containsKey(aspirationId)) return const [];
+    rows.remove(aspirationId);
     return [
       {'id': aspirationId},
     ];
@@ -554,6 +613,66 @@ void main() {
           .when(success: (_) => fail('Seharusnya rls_blocked'), failure: (e) => e);
       expect(deleteErr.kind, ErrorKind.forbidden);
       expect(deleteErr.code, 'rls_blocked');
+
+      remote.blockUpdatesSilently = false;
+      final edited = (await repo.updateMyReport(
+        reportId: 'rep-rls',
+        kategori: ReportCategory.fasilitasUmum,
+        deskripsi: 'Deskripsi baru dengan kategori fasilitas umum.',
+        alamat: 'Jl. Melati 9',
+        latitude: -6.9255,
+        longitude: 107.7205,
+      ))
+          .when(success: (d) => d, failure: (e) => fail('$e'));
+      expect(edited.kategori, ReportCategory.fasilitasUmum);
+      expect(edited.alamat, 'Jl. Melati 9');
+      expect(edited.latitude, -6.9255);
+      expect(edited.longitude, 107.7205);
+
+      // Koordinat tidak valid ditolak.
+      final badLoc = await repo.updateMyReport(
+        reportId: 'rep-rls',
+        deskripsi: 'Deskripsi valid untuk uji koordinat.',
+        latitude: 120.0,
+        longitude: 107.7205,
+      );
+      expect(
+        badLoc.when(success: (_) => fail('gagal'), failure: (e) => e.kind),
+        ErrorKind.validation,
+      );
+
+      // Tambah lalu hapus foto bukti (dan verifikasi blokir senyap RLS + cleanup storage).
+      await remote.insertReportPhotoRow(
+        reportId: 'rep-rls',
+        jalurFile: 'rep-rls/foto-awal.jpg',
+        jenis: PhotoKind.bukti,
+        urutan: 0,
+      );
+      final withPhoto = (await repo.getReportDetail('rep-rls'))
+          .when(success: (d) => d, failure: (e) => fail('$e'));
+      final photoId = withPhoto.fotos.first.id;
+
+      remote.blockDeletesSilently = true;
+      final blockedPhotoDel = await repo.deleteReportPhoto(
+        reportId: 'rep-rls',
+        photoId: photoId,
+      );
+      expect(
+        blockedPhotoDel.when(
+          success: (_) => fail('gagal'),
+          failure: (e) => e.code,
+        ),
+        'rls_blocked',
+      );
+
+      remote.blockDeletesSilently = false;
+      final afterPhotoDel = (await repo.deleteReportPhoto(
+        reportId: 'rep-rls',
+        photoId: photoId,
+      ))
+          .when(success: (d) => d, failure: (e) => fail('$e'));
+      expect(afterPhotoDel.fotos, isEmpty);
+      expect(remote.removedStoragePaths, contains('rep-rls/foto-awal.jpg'));
     });
 
     test('findNearbyReports memanggil RPC radius 50 m dan mem-parsing NearbyReport', () async {
@@ -711,8 +830,8 @@ void main() {
         id: 'a3',
         judul: 'Aspirasi Selesai Terbaru',
         voteCount: 15,
-        status: 'belum_dapat_dilaksanakan',
-        tanggapan: 'Menunggu anggaran.',
+        status: 'selesai',
+        tanggapan: 'Sudah terlaksana.',
         dibuatPada: DateTime(2026, 12, 15),
         diperbaruiPada: DateTime(2026, 12, 22),
       );
@@ -725,7 +844,7 @@ void main() {
       expect(terpopuler.map((e) => e.id).toList(), ['a3', 'a1', 'a2']);
 
       final selesai = await repo.watchAspirations(sort: AspirationSort.selesai).first;
-      expect(selesai.map((e) => e.id).toList(), ['a3', 'a1']);
+      expect(selesai.map((e) => e.id).toList(), ['a3']);
     });
 
     test('createAspiration memvalidasi panjang dan toggleSupport idempoten pada 23505', () async {
@@ -820,6 +939,79 @@ void main() {
           .when(success: (d) => d, failure: (e) => fail('$e'));
       expect(okResp.status, AspirationStatus.diterima);
       expect(okResp.tanggapan, 'Sudah masuk jadwal minggu depan.');
+
+      remote.blockDeletesSilently = true;
+      final blockedDel = await repo.deleteAspiration('a-resp');
+      expect(
+        blockedDel.when(success: (_) => fail('gagal'), failure: (e) => e.code),
+        'rls_blocked',
+      );
+
+      remote.blockDeletesSilently = false;
+      final okDel = await repo.deleteAspiration('a-resp');
+      expect(okDel.isSuccess, isTrue);
+      expect(remote.rows.containsKey('a-resp'), isFalse);
+    });
+
+    test('respondAspiration menegakkan alur bertahap & finalitas Selesai', () async {
+      remote.seed(
+        id: 'a-staged',
+        judul: 'Renovasi posyandu dusun',
+        dibuatPada: DateTime(2026, 12, 20),
+      );
+
+      final jump = await repo.respondAspiration(
+        aspirationId: 'a-staged',
+        status: AspirationStatus.selesai,
+        tanggapan: 'Lompat langsung selesai.',
+      );
+      expect(jump.errorOrNull?.code, '23514');
+
+      final s1 = (await repo.respondAspiration(
+        aspirationId: 'a-staged',
+        status: AspirationStatus.diterima,
+        tanggapan: 'Diterima untuk dijadwalkan.',
+      )).dataOrNull!;
+      expect(s1.status, AspirationStatus.diterima);
+      expect(s1.riwayatStatus, hasLength(1));
+
+      final s2 = (await repo.respondAspiration(
+        aspirationId: 'a-staged',
+        status: AspirationStatus.diproses,
+        tanggapan: 'Material sudah dikirim ke lokasi.',
+      )).dataOrNull!;
+      expect(s2.status, AspirationStatus.diproses);
+      expect(s2.riwayatStatus, hasLength(2));
+
+      final s3 = (await repo.respondAspiration(
+        aspirationId: 'a-staged',
+        status: AspirationStatus.selesai,
+        tanggapan: 'Renovasi posyandu selesai.',
+      )).dataOrNull!;
+      expect(s3.status, AspirationStatus.selesai);
+      expect(s3.riwayatStatus, hasLength(3));
+
+      final afterFinal = await repo.respondAspiration(
+        aspirationId: 'a-staged',
+        status: AspirationStatus.ditinjau,
+        tanggapan: 'Coba ubah status final.',
+      );
+      expect(afterFinal.errorOrNull?.code, '23514');
+
+      remote.seed(
+        id: 'a-branch',
+        judul: 'Pengadaan kursi roda balai',
+        status: 'belum_dapat_dilaksanakan',
+        tanggapan: 'Menunggu anggaran.',
+        dibuatPada: DateTime(2026, 12, 18),
+      );
+      final reopened = (await repo.respondAspiration(
+        aspirationId: 'a-branch',
+        status: AspirationStatus.ditinjau,
+        tanggapan: '',
+      )).dataOrNull!;
+      expect(reopened.status, AspirationStatus.ditinjau);
+      expect(reopened.riwayatStatus, hasLength(1));
     });
   });
 

@@ -34,6 +34,9 @@ abstract interface class AspirationRepository {
     required String isi,
   });
 
+  /// Menghapus aspirasi milik sendiri (hanya saat status `Ditinjau`).
+  Future<Result<void>> deleteAspiration(String aspirationId);
+
   Future<Result<Aspiration>> toggleSupport({
     required String aspirationId,
     required String wargaId,
@@ -71,6 +74,17 @@ class InMemoryAspirationRepository implements AspirationRepository {
         dibuatPada: now.subtract(const Duration(days: 5)),
         diperbaruiPada: now.subtract(const Duration(days: 1)),
         jumlahDukungan: 184,
+        riwayatStatus: [
+          AspirationStatusHistoryEntry(
+            id: 'ash-seed-1',
+            aspirationId: 'asp-1',
+            status: AspirationStatus.diterima,
+            catatan:
+                'Sudah masuk jadwal perbaikan bersama tim teknis desa minggu depan.',
+            adminId: 'demo-admin-1',
+            dibuatPada: now.subtract(const Duration(days: 1)),
+          ),
+        ],
       ),
       Aspiration(
         id: 'asp-2',
@@ -94,6 +108,56 @@ class InMemoryAspirationRepository implements AspirationRepository {
         dibuatPada: now.subtract(const Duration(days: 10)),
         diperbaruiPada: now.subtract(const Duration(days: 4)),
         jumlahDukungan: 19,
+        riwayatStatus: [
+          AspirationStatusHistoryEntry(
+            id: 'ash-seed-2',
+            aspirationId: 'asp-3',
+            status: AspirationStatus.belumDapatDilaksanakan,
+            catatan: 'Menunggu alokasi anggaran triwulan berikutnya.',
+            adminId: 'demo-admin-1',
+            dibuatPada: now.subtract(const Duration(days: 4)),
+          ),
+        ],
+      ),
+      Aspiration(
+        id: 'asp-4',
+        pembuatId: 'demo-warga-4',
+        pembuatDisamarkan: 'Dedi H.',
+        judul: 'Pembangunan taman baca RT 02',
+        isi: 'Pemanfaatan sudut balai warga untuk rak buku anak dan meja belajar sore.',
+        status: AspirationStatus.selesai,
+        tanggapan:
+            'Taman baca RT 02 resmi dibuka dengan 240 buku sumbangan warga.',
+        dibuatPada: now.subtract(const Duration(days: 14)),
+        diperbaruiPada: now.subtract(const Duration(days: 2)),
+        jumlahDukungan: 96,
+        riwayatStatus: [
+          AspirationStatusHistoryEntry(
+            id: 'ash-seed-3',
+            aspirationId: 'asp-4',
+            status: AspirationStatus.diterima,
+            catatan: 'Disetujui dalam rapat musrenbang desa.',
+            adminId: 'demo-admin-1',
+            dibuatPada: now.subtract(const Duration(days: 10)),
+          ),
+          AspirationStatusHistoryEntry(
+            id: 'ash-seed-4',
+            aspirationId: 'asp-4',
+            status: AspirationStatus.diproses,
+            catatan: 'Perakitan rak buku dan penataan sudut baca sedang berjalan.',
+            adminId: 'demo-admin-1',
+            dibuatPada: now.subtract(const Duration(days: 6)),
+          ),
+          AspirationStatusHistoryEntry(
+            id: 'ash-seed-5',
+            aspirationId: 'asp-4',
+            status: AspirationStatus.selesai,
+            catatan:
+                'Taman baca RT 02 resmi dibuka dengan 240 buku sumbangan warga.',
+            adminId: 'demo-admin-1',
+            dibuatPada: now.subtract(const Duration(days: 2)),
+          ),
+        ],
       ),
     ];
   }
@@ -107,7 +171,7 @@ class InMemoryAspirationRepository implements AspirationRepository {
         list.sort((a, b) => b.jumlahDukungan.compareTo(a.jumlahDukungan));
       case AspirationSort.selesai:
         return list
-            .where((a) => a.status != AspirationStatus.ditinjau)
+            .where((a) => a.status == AspirationStatus.selesai)
             .toList()
           ..sort((a, b) => b.diperbaruiPada.compareTo(a.diperbaruiPada));
     }
@@ -223,6 +287,36 @@ class InMemoryAspirationRepository implements AspirationRepository {
   }
 
   @override
+  Future<Result<void>> deleteAspiration(String aspirationId) async {
+    final idx = _items.indexWhere((a) => a.id == aspirationId);
+    if (idx < 0) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Aspirasi tidak dapat dihapus karena bukan milik Anda atau tidak ditemukan.',
+        ),
+      );
+    }
+    final current = _items[idx];
+    if (current.status != AspirationStatus.ditinjau ||
+        current.riwayatStatus.isNotEmpty) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.forbidden,
+          code: 'rls_blocked',
+          message:
+              'Aspirasi tidak dapat dihapus karena sudah ditanggapi admin.',
+        ),
+      );
+    }
+    _items.removeAt(idx);
+    _emit();
+    return const Success(null);
+  }
+
+  @override
   Future<Result<Aspiration>> toggleSupport({
     required String aspirationId,
     required String wargaId,
@@ -257,6 +351,25 @@ class InMemoryAspirationRepository implements AspirationRepository {
     required AspirationStatus status,
     required String tanggapan,
   }) async {
+    final cleanTanggapan = tanggapan.trim();
+    if (cleanTanggapan.length > 2000) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Tanggapan resmi maksimal 2000 karakter.',
+          code: '23514',
+        ),
+      );
+    }
+    if (status != AspirationStatus.ditinjau && cleanTanggapan.isEmpty) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          code: 'empty_response',
+          message: 'Tanggapan resmi admin wajib diisi untuk status ini.',
+        ),
+      );
+    }
     final idx = _items.indexWhere((a) => a.id == aspirationId);
     if (idx < 0) {
       return const Failure(
@@ -267,10 +380,52 @@ class InMemoryAspirationRepository implements AspirationRepository {
         ),
       );
     }
-    final updated = _items[idx].copyWith(
+    final current = _items[idx];
+    if (current.status.isFinal) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          code: '23514',
+          message: 'Status Selesai bersifat final dan tidak dapat diubah lagi.',
+        ),
+      );
+    }
+    if (status != current.status &&
+        !current.status.allowedNextTransitions.contains(status)) {
+      final options = current.status.allowedNextTransitions
+          .map((s) => s.label)
+          .join(' atau ');
+      return Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          code: '23514',
+          message:
+              'Perubahan status aspirasi harus bertahap: '
+              '${current.status.label} → $options.',
+        ),
+      );
+    }
+
+    final now = DateTime.now();
+    final updatedHistory = status != current.status
+        ? [
+            ...current.riwayatStatus,
+            AspirationStatusHistoryEntry(
+              id: 'ash-${now.microsecondsSinceEpoch}-${current.riwayatStatus.length}',
+              aspirationId: current.id,
+              status: status,
+              catatan: cleanTanggapan.isEmpty ? null : cleanTanggapan,
+              adminId: 'demo-admin-1',
+              dibuatPada: now,
+            ),
+          ]
+        : current.riwayatStatus;
+
+    final updated = current.copyWith(
       status: status,
-      tanggapan: tanggapan.trim().isEmpty ? null : tanggapan.trim(),
-      diperbaruiPada: DateTime.now(),
+      tanggapan: cleanTanggapan.isEmpty ? null : cleanTanggapan,
+      diperbaruiPada: now,
+      riwayatStatus: updatedHistory,
     );
     _items[idx] = updated;
     _emit();

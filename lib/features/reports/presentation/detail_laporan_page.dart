@@ -16,6 +16,7 @@ import '../../../shared/models/models.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/report_repository.dart';
+import 'widgets/report_owner_actions.dart';
 import 'widgets/warga_glass_ui.dart';
 
 class DetailLaporanPage extends ConsumerStatefulWidget {
@@ -70,9 +71,36 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
     );
   }
 
+  Future<void> _onEditReport(Report report) async {
+    final updated = await showEditReportDialog(context, ref, report: report);
+    if (updated == null || !mounted) return;
+    ref.invalidate(reportDetailProvider(widget.reportId));
+    ref.invalidate(reportsListProvider);
+    ref.invalidate(myReportsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Laporan berhasil diperbarui.')),
+    );
+  }
+
+  Future<void> _onDeleteReport(Report report) async {
+    final deleted = await showDeleteReportDialog(context, ref, report: report);
+    if (!deleted || !mounted) return;
+    ref.invalidate(reportsListProvider);
+    ref.invalidate(myReportsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Laporan berhasil dihapus.')),
+    );
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(Routes.laporanSaya);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(reportDetailProvider(widget.reportId));
+    final currentUserId = ref.watch(currentProfileProvider)?.id;
     final p = WargaPalette.of(context);
 
     return Scaffold(
@@ -87,12 +115,19 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
               onRetry: () =>
                   ref.invalidate(reportDetailProvider(widget.reportId)),
             ),
-            data: (report) => ResponsiveBuilder(
+            data: (report) {
+              final canEdit = canCitizenEditReport(report, currentUserId);
+              final canDelete = canCitizenDeleteReport(report, currentUserId);
+              return ResponsiveBuilder(
               builder: (context, size) {
                 if (size.isExpanded) {
                   return _ExpandedDetail(
                     report: report,
                     toggling: _toggling,
+                    canEdit: canEdit,
+                    canDelete: canDelete,
+                    onEdit: () => _onEditReport(report),
+                    onDelete: () => _onDeleteReport(report),
                     onToggleSupport: () => _onToggleSupport(report),
                   );
                 }
@@ -134,6 +169,15 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
                                 _ReporterMetaRow(report: report),
                                 const SizedBox(height: 12),
                                 _LocationPillCard(report: report),
+                                if (canEdit || canDelete) ...[
+                                  const SizedBox(height: 12),
+                                  ReportOwnerActionRow(
+                                    canEdit: canEdit,
+                                    canDelete: canDelete,
+                                    onEdit: () => _onEditReport(report),
+                                    onDelete: () => _onDeleteReport(report),
+                                  ),
+                                ],
                                 _PhotoGallerySection(report: report),
                                 const SizedBox(height: 20),
                                 _TimelineSection(entries: report.riwayatStatus),
@@ -157,7 +201,8 @@ class _DetailLaporanPageState extends ConsumerState<DetailLaporanPage> {
                   ],
                 );
               },
-            ),
+            );
+            },
           ),
         ),
       ),
@@ -169,11 +214,19 @@ class _ExpandedDetail extends StatelessWidget {
   const _ExpandedDetail({
     required this.report,
     required this.toggling,
+    required this.canEdit,
+    required this.canDelete,
+    required this.onEdit,
+    required this.onDelete,
     required this.onToggleSupport,
   });
 
   final Report report;
   final bool toggling;
+  final bool canEdit;
+  final bool canDelete;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
   final VoidCallback onToggleSupport;
 
   @override
@@ -256,6 +309,15 @@ class _ExpandedDetail extends StatelessWidget {
                   _ReporterMetaRow(report: report),
                   const SizedBox(height: 12),
                   _LocationPillCard(report: report),
+                  if (canEdit || canDelete) ...[
+                    const SizedBox(height: 12),
+                    ReportOwnerActionRow(
+                      canEdit: canEdit,
+                      canDelete: canDelete,
+                      onEdit: onEdit,
+                      onDelete: onDelete,
+                    ),
+                  ],
                   _PhotoGallerySection(report: report),
                   const SizedBox(height: 18),
                   _TimelineSection(entries: report.riwayatStatus),

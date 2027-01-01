@@ -232,12 +232,18 @@ IconData categoryIcon(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => Icons.route_rounded,
   ReportCategory.lampuMati => Icons.lightbulb_outline_rounded,
   ReportCategory.sampah => Icons.delete_outline_rounded,
+  ReportCategory.drainase => Icons.water_drop_outlined,
+  ReportCategory.fasilitasUmum => Icons.domain_rounded,
+  ReportCategory.lainnya => Icons.category_outlined,
 };
 
 String categoryPhotoAsset(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => 'assets/images/foto-jalan-rusak.jpg',
   ReportCategory.lampuMati => 'assets/images/foto-lampu-jalan.jpg',
   ReportCategory.sampah => 'assets/images/foto-sampah.jpg',
+  ReportCategory.drainase => 'assets/images/foto-drainase.jpg',
+  ReportCategory.fasilitasUmum => 'assets/images/foto-kota.jpg',
+  ReportCategory.lainnya => 'assets/images/foto-kota.jpg',
 };
 
 /// Menampilkan foto laporan dari URL publik (Supabase Storage) bila tersedia
@@ -338,6 +344,9 @@ List<Color> categoryGradient(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => const [Color(0xFF4F384A), Color(0xFF211722)],
   ReportCategory.lampuMati => const [Color(0xFF273452), Color(0xFF14111D)],
   ReportCategory.sampah => const [Color(0xFF2D463E), Color(0xFF151E1C)],
+  ReportCategory.drainase => const [Color(0xFF254154), Color(0xFF111B24)],
+  ReportCategory.fasilitasUmum => const [Color(0xFF4A3D32), Color(0xFF1D1714)],
+  ReportCategory.lainnya => const [Color(0xFF40344F), Color(0xFF191421)],
 };
 
 /// Format waktu ringkas Bahasa Indonesia tanpa ketergantungan locale intl.

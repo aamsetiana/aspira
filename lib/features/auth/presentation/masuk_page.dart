@@ -253,7 +253,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             decoration: _minimalInputDecoration(
               tokens: tokens,
               scheme: scheme,
-              hintText: 'nama@email.com',
+              hintText: 'Masukkan email Anda',
             ),
             validator: AuthValidators.validateEmail,
           ),

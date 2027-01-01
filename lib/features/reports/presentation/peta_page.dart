@@ -1147,4 +1147,7 @@ IconData _iconForCategory(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => Icons.route_rounded,
   ReportCategory.lampuMati => Icons.lightbulb_outline_rounded,
   ReportCategory.sampah => Icons.delete_outline_rounded,
+  ReportCategory.drainase => Icons.water_drop_outlined,
+  ReportCategory.fasilitasUmum => Icons.domain_rounded,
+  ReportCategory.lainnya => Icons.category_outlined,
 };

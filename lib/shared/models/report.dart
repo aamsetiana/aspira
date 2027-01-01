@@ -53,6 +53,24 @@ abstract class NearbyReport with _$NearbyReport {
       _$NearbyReportFromJson(json);
 }
 
+/// Menyusun teks deskripsi laporan lengkap secara seragam di klien & repositori.
+String formatReportDescription({
+  required String deskripsi,
+  String? kategoriLainnya,
+  String? patokan,
+}) {
+  final desc = deskripsi.trim();
+  final custom = kategoriLainnya?.trim() ?? '';
+  final pat = patokan?.trim() ?? '';
+
+  final parts = <String>[
+    if (custom.isNotEmpty) 'Jenis masalah: $custom',
+    desc,
+    if (pat.isNotEmpty) 'Patokan: $pat',
+  ];
+  return parts.where((p) => p.isNotEmpty).join('\n');
+}
+
 /// Payload pembuatan laporan baru dari formulir 5 langkah.
 class CreateReportInput {
   const CreateReportInput({
@@ -60,6 +78,7 @@ class CreateReportInput {
     required this.deskripsi,
     required this.latitude,
     required this.longitude,
+    this.kategoriLainnya,
     this.alamat,
     this.patokan,
     this.fotoPaths = const [],
@@ -69,6 +88,7 @@ class CreateReportInput {
   final String deskripsi;
   final double latitude;
   final double longitude;
+  final String? kategoriLainnya;
   final String? alamat;
   final String? patokan;
   final List<String> fotoPaths;
