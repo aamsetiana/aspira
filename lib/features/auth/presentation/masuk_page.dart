@@ -816,7 +816,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Masukkan email terdaftar Anda. Kami akan mengirimkan tautan pemulihan kata sandi.',
+              'Masukkan email terdaftar Anda. Buka tautan pemulihan dari email di perangkat ini untuk membuat kata sandi baru (cek folder Spam bila belum masuk).',
               style: TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 16),

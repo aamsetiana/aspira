@@ -18,8 +18,13 @@ import 'supabase_auth_repository.dart';
 abstract interface class AuthRepository {
   Profile? get currentProfile;
 
+  bool get isPasswordRecoveryPending;
+
   /// Stream perubahan sesi/profil pengguna (null bila belum masuk).
   Stream<Profile?> watchAuthProfile();
+
+  /// Stream penanda apakah pengguna baru saja membuka tautan pemulihan kata sandi.
+  Stream<bool> watchPasswordRecovery();
 
   Future<Result<Profile>> signIn({
     required String email,
@@ -38,6 +43,10 @@ abstract interface class AuthRepository {
   });
 
   Future<Result<void>> resetPassword({required String email});
+
+  Future<Result<void>> updatePassword({required String newPassword});
+
+  Future<Result<void>> cancelPasswordRecovery();
 
   Future<Result<void>> signOut();
 }
@@ -71,15 +80,35 @@ class InMemoryAuthRepository implements AuthRepository {
   );
 
   late final StreamController<Profile?> _controller;
+  final StreamController<bool> _recoveryController =
+      StreamController<bool>.broadcast();
   Profile? _current;
+  bool _passwordRecoveryPending = false;
 
   @override
   Profile? get currentProfile => _current;
 
   @override
+  bool get isPasswordRecoveryPending => _passwordRecoveryPending;
+
+  @override
   Stream<Profile?> watchAuthProfile() async* {
     yield _current;
     yield* _controller.stream;
+  }
+
+  @override
+  Stream<bool> watchPasswordRecovery() async* {
+    yield _passwordRecoveryPending;
+    yield* _recoveryController.stream;
+  }
+
+  /// Memicu state pemulihan kata sandi pada mode demo/pengujian.
+  void triggerPasswordRecovery({Profile? profile}) {
+    _passwordRecoveryPending = true;
+    _current = profile ?? _current ?? demoWarga;
+    _recoveryController.add(true);
+    _controller.add(_current);
   }
 
   @override
@@ -170,13 +199,42 @@ class InMemoryAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<Result<void>> signOut() async {
+  Future<Result<void>> updatePassword({required String newPassword}) async {
+    if (newPassword.length < 8) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Kata sandi minimal 8 karakter.',
+        ),
+      );
+    }
+    _passwordRecoveryPending = false;
+    _recoveryController.add(false);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<void>> cancelPasswordRecovery() async {
+    _passwordRecoveryPending = false;
+    _recoveryController.add(false);
     _current = null;
     _controller.add(null);
     return const Success(null);
   }
 
-  void dispose() => _controller.close();
+  @override
+  Future<Result<void>> signOut() async {
+    _passwordRecoveryPending = false;
+    _recoveryController.add(false);
+    _current = null;
+    _controller.add(null);
+    return const Success(null);
+  }
+
+  void dispose() {
+    _recoveryController.close();
+    _controller.close();
+  }
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -192,6 +250,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 
 final authProfileStreamProvider = StreamProvider<Profile?>((ref) {
   return ref.watch(authRepositoryProvider).watchAuthProfile();
+});
+
+final passwordRecoveryStreamProvider = StreamProvider<bool>((ref) {
+  return ref.watch(authRepositoryProvider).watchPasswordRecovery();
 });
 
 final currentProfileProvider = Provider<Profile?>((ref) {

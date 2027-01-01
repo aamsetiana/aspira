@@ -46,6 +46,8 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
       userId: profile?.id,
       isAdmin: profile?.peran == UserRole.admin,
       loading: false,
+      passwordRecovery:
+          ref.read(authRepositoryProvider).isPasswordRecoveryPending,
     );
   }
 
@@ -62,8 +64,20 @@ class _AspiraAppState extends ConsumerState<AspiraApp> {
       if (next.hasValue) {
         _authState.value = _toAuthState(next.value);
       } else if (next.hasError) {
-        _authState.value = const AuthState(loading: false);
+        _authState.value = AuthState(
+          loading: false,
+          passwordRecovery:
+              ref.read(authRepositoryProvider).isPasswordRecoveryPending,
+        );
       }
+    });
+    ref.listen<AsyncValue<bool>>(passwordRecoveryStreamProvider, (_, next) {
+      if (!next.hasValue) return;
+      final recovery = next.value ?? false;
+      if (_authState.value.loading && !recovery) return;
+      _authState.value = _toAuthState(
+        ref.read(authRepositoryProvider).currentProfile,
+      );
     });
 
     final themeMode = ref.watch(themeModeProvider);

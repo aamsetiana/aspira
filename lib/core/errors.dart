@@ -78,6 +78,36 @@ AppError mapError(Object error) {
         cause: error,
       );
     }
+    if (lower.contains('different from the old password') ||
+        lower.contains('same password')) {
+      return AppError(
+        kind: ErrorKind.validation,
+        message: 'Kata sandi baru harus berbeda dari kata sandi sebelumnya.',
+        code: error.statusCode,
+        cause: error,
+      );
+    }
+    if (lower.contains('rate limit') ||
+        lower.contains('too many requests') ||
+        lower.contains('for security purposes')) {
+      return AppError(
+        kind: ErrorKind.validation,
+        message: 'Permintaan terlalu sering. Tunggu beberapa saat lalu coba lagi.',
+        code: error.statusCode,
+        cause: error,
+      );
+    }
+    if (lower.contains('expired') ||
+        lower.contains('otp_expired') ||
+        lower.contains('invalid recovery')) {
+      return AppError(
+        kind: ErrorKind.unauthorized,
+        message:
+            'Tautan pemulihan sudah kedaluwarsa atau tidak valid. Silakan minta tautan baru.',
+        code: error.statusCode,
+        cause: error,
+      );
+    }
     return AppError(
       kind: ErrorKind.unauthorized,
       message: 'Gagal memverifikasi akun. Silakan coba lagi.',
