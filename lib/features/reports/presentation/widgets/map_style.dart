@@ -6,9 +6,14 @@
 // ============================================================================
 
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme.dart';
+
+/// Provider opsional [TileProvider] agar uji widget dapat mengganti tile jaringan
+/// tanpa mengubah perilaku produksi (`null` memakai bawaan `flutter_map`).
+final mapTileProviderProvider = Provider<TileProvider?>((ref) => null);
 
 /// Identitas aplikasi resmi sesuai `applicationId` / `PRODUCT_BUNDLE_IDENTIFIER`.
 const String kAspiraMapUserAgent = 'id.ac.aspira.aspira';

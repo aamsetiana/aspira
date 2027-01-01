@@ -8,6 +8,7 @@
 // - Selesai wajib menyertakan 1–2 foto hasil penanganan (`Image.memory`).
 // ============================================================================
 
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,23 +18,28 @@ import '../../../../shared/models/models.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../reports/data/report_repository.dart';
+import '../../../reports/presentation/widgets/map_style.dart';
+import 'admin_report_review_sections.dart';
 import 'admin_ui.dart';
 
 Future<bool?> showUbahStatusDialog(
   BuildContext context, {
   required Report report,
+  TileProvider? tileProvider,
 }) {
   return showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _UbahStatusDialog(report: report),
+    builder: (_) =>
+        _UbahStatusDialog(report: report, tileProvider: tileProvider),
   );
 }
 
 class _UbahStatusDialog extends ConsumerStatefulWidget {
-  const _UbahStatusDialog({required this.report});
+  const _UbahStatusDialog({required this.report, this.tileProvider});
 
   final Report report;
+  final TileProvider? tileProvider;
 
   @override
   ConsumerState<_UbahStatusDialog> createState() => _UbahStatusDialogState();
@@ -127,7 +133,12 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
   }
 
   Future<void> _submit() async {
-    final nextStatus = _selectedStatus;
+    final liveReport =
+        ref.read(reportDetailProvider(widget.report.id)).value ?? widget.report;
+    final allowed = liveReport.status.allowedNextTransitions;
+    final nextStatus = allowed.contains(_selectedStatus)
+        ? _selectedStatus
+        : (allowed.isEmpty ? null : allowed.first);
     if (nextStatus == null || _submitting) return;
 
     final note = _noteController.text.trim();
@@ -204,25 +215,375 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
     );
   }
 
+  Widget _buildStatusActionSection({
+    required AspiraThemeTokens tokens,
+    required ColorScheme scheme,
+    required CameraService camera,
+    required List<ReportStatus> allowed,
+    required ReportStatus? effectiveSelected,
+    required bool isFinal,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tokens.glass,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: tokens.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Ubah status laporan',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: tokens.textPrimary,
+            ),
+          ),
+          if (isFinal) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Status Selesai bersifat final dan tidak dapat diubah lagi.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.45,
+                color: tokens.textMuted,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+                minimumSize: const Size(0, 52),
+              ),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Tutup'),
+            ),
+          ] else ...[
+            const SizedBox(height: 14),
+            const AdminSectionLabel('Pilih status baru'),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final tileWidth = (constraints.maxWidth - 10) / 2;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final status in allowed)
+                      SizedBox(
+                        width: tileWidth < 126
+                            ? constraints.maxWidth
+                            : tileWidth,
+                        child: _StatusOptionTile(
+                          status: status,
+                          selected: effectiveSelected == status,
+                          enabled: !_submitting,
+                          onTap: () => setState(() {
+                            _selectedStatus = status;
+                            _errorMessage = null;
+                            _showOpenSettings = false;
+                          }),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            if (effectiveSelected == ReportStatus.selesai) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: tokens.glassStrong,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: _hasilPhotos.isNotEmpty
+                        ? tokens.statusSelesai.border
+                        : tokens.glassBorder,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          _hasilPhotos.isNotEmpty
+                              ? Icons.check_circle_rounded
+                              : Icons.cloud_upload_outlined,
+                          size: 18,
+                          color: _hasilPhotos.isNotEmpty
+                              ? tokens.statusSelesai.fg
+                              : tokens.textMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Foto hasil penanganan (wajib 1–2 foto)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (camera.supportsDirectCamera)
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed:
+                                (_hasilPhotos.length >= 2 ||
+                                    _pickingPhoto ||
+                                    _submitting)
+                                ? null
+                                : _takePhoto,
+                            icon: const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Ambil foto'),
+                          ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed:
+                              (_hasilPhotos.length >= 2 ||
+                                  _pickingPhoto ||
+                                  _submitting)
+                              ? null
+                              : _pickFromGallery,
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Pilih foto hasil'),
+                        ),
+                      ],
+                    ),
+                    if (_hasilPhotos.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (var i = 0; i < _hasilPhotos.length; i++)
+                            _PhotoPreviewTile(
+                              photo: _hasilPhotos[i],
+                              onRemove: _submitting
+                                  ? null
+                                  : () => setState(
+                                      () => _hasilPhotos.removeAt(i),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text(
+              switch (effectiveSelected) {
+                ReportStatus.ditolak => 'Alasan penolakan (wajib)',
+                ReportStatus.selesai => 'Catatan penyelesaian (opsional)',
+                _ => 'Catatan petugas (opsional)',
+              },
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: tokens.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _noteController,
+              enabled: !_submitting,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: switch (effectiveSelected) {
+                  ReportStatus.ditolak =>
+                    'Tuliskan alasan penolakan laporan ini',
+                  ReportStatus.selesai =>
+                    'Tuliskan ringkasan penanganan yang dilakukan',
+                  _ => 'Tambahkan catatan tindak lanjut untuk warga',
+                },
+              ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: scheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_showOpenSettings) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => camera.openPermissionSettings(),
+                        child: const Text('Buka Pengaturan'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(84, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  onPressed: _submitting
+                      ? null
+                      : () => Navigator.of(context).pop(false),
+                  child: const Text('Batal'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      minimumSize: const Size(0, 52),
+                    ),
+                    onPressed: _submitting ? null : _submit,
+                    icon: _submitting
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: tokens.onAccent,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded, size: 18),
+                    label: const Text('Simpan status'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final report = widget.report;
+    final report =
+        ref.watch(reportDetailProvider(widget.report.id)).value ??
+        widget.report;
+    final effectiveTileProvider =
+        widget.tileProvider ?? ref.watch(mapTileProviderProvider);
     final allowed = report.status.allowedNextTransitions;
+    final effectiveSelected = allowed.contains(_selectedStatus)
+        ? _selectedStatus
+        : (allowed.isEmpty ? null : allowed.first);
     final camera = ref.read(cameraServiceProvider);
     final isFinal = report.status.isFinal || allowed.isEmpty;
 
+    final buktiFotos = report.fotos
+        .where((f) => f.jenis == PhotoKind.bukti)
+        .toList();
+    final existingHasilFotos = report.fotos
+        .where((f) => f.jenis == PhotoKind.hasil)
+        .toList();
+
+    final mediaSize = MediaQuery.sizeOf(context);
+    final isCompactScreen = mediaSize.width < 600;
+    final dialogMaxWidth = mediaSize.width >= 840 ? 980.0 : 560.0;
+    final dialogMaxHeight = mediaSize.height * (isCompactScreen ? 0.92 : 0.90);
+
+    final locationPhotoSection = AdminReportPhotoGallery(
+      report: report,
+      photos: buktiFotos,
+      sectionTitle: 'Foto di lokasi',
+      emptyTitle: 'Belum ada foto lokasi',
+      emptySubtitle: 'Pelapor tidak melampirkan foto pada aduan ini.',
+      photoBadgeLabel: 'Foto lokasi',
+    );
+    final resolutionPhotoSection = existingHasilFotos.isEmpty
+        ? null
+        : AdminReportPhotoGallery(
+            report: report,
+            photos: existingHasilFotos,
+            sectionTitle: 'Foto hasil penanganan',
+            emptyTitle: 'Belum ada foto hasil',
+            emptySubtitle: '',
+            photoBadgeLabel: 'Foto hasil',
+          );
+    final locationMapSection = AdminReportLocationSection(
+      report: report,
+      tileProvider: effectiveTileProvider,
+    );
+    final detailsCard = AdminReportDetailsCard(report: report);
+    final statusActionSection = _buildStatusActionSection(
+      tokens: tokens,
+      scheme: scheme,
+      camera: camera,
+      allowed: allowed,
+      effectiveSelected: effectiveSelected,
+      isFinal: isFinal,
+    );
+    final timelineSection = AdminReportTimelineSection(
+      entries: report.riwayatStatus,
+    );
+
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isCompactScreen ? 12 : 24,
+        vertical: isCompactScreen ? 16 : 24,
+      ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: BoxConstraints(
+          maxWidth: dialogMaxWidth,
+          maxHeight: dialogMaxHeight,
+        ),
         child: Container(
-          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: tokens.surfaceCard,
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(isCompactScreen ? 26 : 32),
             border: Border.all(color: tokens.glassBorder),
             boxShadow: [
               BoxShadow(
@@ -232,22 +593,55 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
               ),
             ],
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  isCompactScreen ? 16 : 24,
+                  isCompactScreen ? 14 : 18,
+                  isCompactScreen ? 12 : 18,
+                  isCompactScreen ? 12 : 14,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Text(
-                        'Ubah status laporan',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.3,
-                          color: tokens.textPrimary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tinjau aduan',
+                            style: TextStyle(
+                              fontSize: isCompactScreen ? 18 : 20,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${report.kode ?? report.id} · ${report.kategori.label}'
+                                '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: tokens.textMuted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              StatusBadge(status: report.status),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -260,286 +654,80 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${report.kode ?? report.id} · ${report.kategori.label} · ${report.alamat ?? 'Lokasi tersemat'}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: tokens.textMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    StatusBadge(status: report.status),
-                  ],
-                ),
-                if (isFinal) ...[
-                  const SizedBox(height: 18),
-                  Text(
-                    'Status Selesai bersifat final dan tidak dapat diubah lagi.',
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.45,
-                      color: tokens.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      minimumSize: const Size(0, 52),
-                    ),
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Tutup'),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 20),
-                  const AdminSectionLabel('Pilih status baru'),
-                  const SizedBox(height: 10),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tileWidth = (constraints.maxWidth - 10) / 2;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
+              ),
+              Divider(height: 1, color: tokens.glassBorder),
+              Flexible(
+                child: LayoutBuilder(
+                  builder: (context, bodyConstraints) {
+                    final hPad = isCompactScreen ? 16.0 : 22.0;
+                    if (bodyConstraints.maxWidth >= 700) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final status in allowed)
-                            SizedBox(
-                              width: tileWidth < 130
-                                  ? constraints.maxWidth
-                                  : tileWidth,
-                              child: _StatusOptionTile(
-                                status: status,
-                                selected: _selectedStatus == status,
-                                enabled: !_submitting,
-                                onTap: () => setState(() {
-                                  _selectedStatus = status;
-                                  _errorMessage = null;
-                                  _showOpenSettings = false;
-                                }),
+                          Expanded(
+                            flex: 11,
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(hPad, 16, 8, 22),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  locationPhotoSection,
+                                  const SizedBox(height: 16),
+                                  locationMapSection,
+                                  const SizedBox(height: 16),
+                                  detailsCard,
+                                  if (resolutionPhotoSection != null) ...[
+                                    const SizedBox(height: 16),
+                                    resolutionPhotoSection,
+                                  ],
+                                ],
                               ),
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 9,
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(0, 16, hPad, 22),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  statusActionSection,
+                                  const SizedBox(height: 16),
+                                  timelineSection,
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       );
-                    },
-                  ),
-                  if (_selectedStatus == ReportStatus.selesai) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: tokens.glass,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: _hasilPhotos.isNotEmpty
-                              ? tokens.statusSelesai.border
-                              : tokens.glassBorder,
-                        ),
-                      ),
+                    }
+
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 22),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            children: [
-                              Icon(
-                                _hasilPhotos.isNotEmpty
-                                    ? Icons.check_circle_rounded
-                                    : Icons.cloud_upload_outlined,
-                                size: 18,
-                                color: _hasilPhotos.isNotEmpty
-                                    ? tokens.statusSelesai.fg
-                                    : tokens.textMuted,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Foto hasil penanganan (wajib 1–2 foto)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: tokens.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (camera.supportsDirectCamera)
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  onPressed:
-                                      (_hasilPhotos.length >= 2 ||
-                                          _pickingPhoto ||
-                                          _submitting)
-                                      ? null
-                                      : _takePhoto,
-                                  icon: const Icon(
-                                    Icons.photo_camera_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Ambil foto'),
-                                ),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  shape: const StadiumBorder(),
-                                ),
-                                onPressed:
-                                    (_hasilPhotos.length >= 2 ||
-                                        _pickingPhoto ||
-                                        _submitting)
-                                    ? null
-                                    : _pickFromGallery,
-                                icon: const Icon(
-                                  Icons.photo_library_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Pilih foto hasil'),
-                              ),
-                            ],
-                          ),
-                          if (_hasilPhotos.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 10,
-                              children: [
-                                for (var i = 0; i < _hasilPhotos.length; i++)
-                                  _PhotoPreviewTile(
-                                    photo: _hasilPhotos[i],
-                                    onRemove: _submitting
-                                        ? null
-                                        : () => setState(
-                                            () => _hasilPhotos.removeAt(i),
-                                          ),
-                                  ),
-                              ],
-                            ),
+                          locationPhotoSection,
+                          const SizedBox(height: 16),
+                          locationMapSection,
+                          const SizedBox(height: 16),
+                          detailsCard,
+                          if (resolutionPhotoSection != null) ...[
+                            const SizedBox(height: 16),
+                            resolutionPhotoSection,
                           ],
+                          const SizedBox(height: 16),
+                          statusActionSection,
+                          const SizedBox(height: 16),
+                          timelineSection,
                         ],
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Text(
-                    switch (_selectedStatus) {
-                      ReportStatus.ditolak => 'Alasan penolakan (wajib)',
-                      ReportStatus.selesai => 'Catatan penyelesaian (opsional)',
-                      _ => 'Catatan petugas (opsional)',
-                    },
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _noteController,
-                    enabled: !_submitting,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      hintText: switch (_selectedStatus) {
-                        ReportStatus.ditolak =>
-                          'Tuliskan alasan penolakan laporan ini',
-                        ReportStatus.selesai =>
-                          'Tuliskan ringkasan penanganan yang dilakukan',
-                        _ => 'Tambahkan catatan tindak lanjut untuk warga',
-                      },
-                    ),
-                  ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: scheme.errorContainer,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                size: 18,
-                                color: scheme.onErrorContainer,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _errorMessage!,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: scheme.onErrorContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_showOpenSettings) ...[
-                            const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: () => camera.openPermissionSettings(),
-                              child: const Text('Buka Pengaturan'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            minimumSize: const Size(0, 52),
-                          ),
-                          onPressed: _submitting
-                              ? null
-                              : () => Navigator.of(context).pop(false),
-                          child: const Text('Batal'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            minimumSize: const Size(0, 52),
-                          ),
-                          onPressed: _submitting ? null : _submit,
-                          icon: _submitting
-                              ? SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: tokens.onAccent,
-                                  ),
-                                )
-                              : const Icon(Icons.check_rounded, size: 18),
-                          label: const Text('Simpan status'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),

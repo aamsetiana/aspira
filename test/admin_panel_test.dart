@@ -21,12 +21,23 @@ import 'package:aspira/features/admin/presentation/widgets/ubah_status_dialog.da
 import 'package:aspira/features/aspirations/data/aspiration_repository.dart';
 import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/reports/data/report_repository.dart';
+import 'package:aspira/features/reports/presentation/widgets/map_style.dart';
 import 'package:aspira/services/camera_service.dart';
 import 'package:aspira/shared/models/models.dart';
 import 'package:aspira/shared/widgets/app_shell.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _FakeTileProvider extends TileProvider {
+  _FakeTileProvider();
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return MemoryImage(_kValidPngBytes);
+  }
+}
 
 // PNG 1x1 transparan valid agar Image.memory dapat mendekode tanpa error codec.
 final Uint8List _kValidPngBytes = base64Decode(
@@ -86,6 +97,7 @@ Widget _wrapAdmin(
       authRepositoryProvider.overrideWithValue(authRepo),
       reportRepositoryProvider.overrideWithValue(reportRepo),
       aspirationRepositoryProvider.overrideWithValue(aspirationRepo),
+      mapTileProviderProvider.overrideWithValue(_FakeTileProvider()),
       if (cameraService != null)
         cameraServiceProvider.overrideWithValue(cameraService),
     ],
@@ -190,10 +202,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('#A-0148'), findsOneWidget);
 
-    await tester.tap(find.text('Ubah status'));
+    await tester.tap(find.text('Tinjau aduan').first);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Tinjau aduan'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Ubah status laporan'), findsOneWidget);
     expect(find.text('PILIH STATUS BARU'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
   });
 
   testWidgets('KelolaLaporanPage compact 360×800 menampilkan segmented bar', (
@@ -227,7 +247,8 @@ void main() {
     expect(find.text('Laporan'), findsNWidgets(2));
     expect(find.text('Aspirasi'), findsNWidgets(2));
     expect(find.text('Pelapor'), findsNothing);
-    expect(find.text('Ubah status'), findsWidgets);
+    expect(find.text('Tinjau aduan'), findsWidgets);
+    expect(find.text('Lihat detail'), findsOneWidget);
   });
 
   testWidgets(
@@ -265,16 +286,20 @@ void main() {
       await tester.tap(find.text('Buka Modal'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Ditolak'));
       await tester.tap(find.text('Ditolak'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Simpan status'));
       await tester.tap(find.text('Simpan status'));
       await tester.pumpAndSettle();
       expect(find.text('Alasan penolakan wajib diisi.'), findsOneWidget);
 
+      await tester.ensureVisible(find.byType(TextFormField));
       await tester.enterText(
         find.byType(TextFormField),
         'Laporan duplikat dengan tiket yang sudah diproses.',
       );
+      await tester.ensureVisible(find.text('Simpan status'));
       await tester.tap(find.text('Simpan status'));
       await tester.pumpAndSettle();
 
@@ -321,6 +346,7 @@ void main() {
       await tester.tap(find.text('Buka Modal'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Simpan status'));
       await tester.tap(find.text('Simpan status'));
       await tester.pumpAndSettle();
       expect(
@@ -328,11 +354,17 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Ambil foto'));
       await tester.tap(find.text('Ambil foto'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.byType(Image), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Hapus foto hasil'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Simpan status'));
       await tester.tap(find.text('Simpan status'));
       await tester.pumpAndSettle();
 
@@ -518,6 +550,159 @@ void main() {
       expect(find.text('Agus Pratama'), findsNothing);
       expect(find.text('Nadia Kusuma'), findsNothing);
       expect(find.text('Rizal Mahendra'), findsNothing);
+    },
+  );
+
+  for (final entry in const <String, Size>{
+    'compact 360×800': Size(360, 800),
+    'expanded 1280×800': Size(1280, 800),
+  }.entries) {
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'Modal tinjau aduan tampilkan peta, foto lokasi, lightbox & peta penuh (${entry.key}, ${mode.name})',
+        (tester) async {
+          _setViewport(tester, entry.value);
+          final authRepo = InMemoryAuthRepository(
+            initialProfile: InMemoryAuthRepository.demoAdmin,
+          );
+          final reportRepo = InMemoryReportRepository();
+          final aspirationRepo = InMemoryAspirationRepository();
+          addTearDown(authRepo.dispose);
+          addTearDown(reportRepo.dispose);
+          addTearDown(aspirationRepo.dispose);
+
+          final report = (await reportRepo.getReportDetail(
+            'rep-0142',
+          )).dataOrNull!;
+
+          await tester.pumpWidget(
+            _wrapAdmin(
+              Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () =>
+                        showUbahStatusDialog(context, report: report),
+                    child: const Text('Buka Tinjau'),
+                  ),
+                ),
+              ),
+              authRepo: authRepo,
+              reportRepo: reportRepo,
+              aspirationRepo: aspirationRepo,
+              themeMode: mode,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Buka Tinjau'));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('FOTO DI LOKASI (1)'), findsOneWidget);
+          expect(find.text('LOKASI ADUAN'), findsOneWidget);
+          expect(find.byType(FlutterMap), findsOneWidget);
+          expect(find.text('Citra © Esri, Maxar, Earthstar'), findsOneWidget);
+          expect(find.text('Jl. Merdeka 12, Desa Cantilan'), findsOneWidget);
+          expect(find.text('-6.927500, 107.721500'), findsOneWidget);
+          expect(find.text('Salin koordinat'), findsOneWidget);
+          expect(find.text('Buka di Maps'), findsOneWidget);
+          expect(find.text('DETAIL LAPORAN'), findsOneWidget);
+          expect(find.text('RIWAYAT STATUS (3)'), findsOneWidget);
+          expect(
+            find.text('Pergantian lampu dijadwalkan minggu ini.'),
+            findsOneWidget,
+          );
+
+          // Toggle lapisan peta Satelit <-> Standar OSM.
+          await tester.ensureVisible(find.byIcon(Icons.layers_rounded));
+          await tester.tap(find.byIcon(Icons.layers_rounded));
+          await tester.pumpAndSettle();
+          expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+
+          // Buka pratinjau foto layar penuh lalu tutup.
+          await tester.ensureVisible(find.text('Perbesar'));
+          await tester.tap(find.text('Perbesar'));
+          await tester.pumpAndSettle();
+          expect(find.text('Cubit untuk perbesar'), findsOneWidget);
+          await tester.tap(find.byTooltip('Tutup pratinjau foto'));
+          await tester.pumpAndSettle();
+
+          // Buka dialog peta layar penuh lalu tutup.
+          await tester.ensureVisible(find.byTooltip('Perbesar peta lokasi'));
+          await tester.tap(find.byTooltip('Perbesar peta lokasi'));
+          await tester.pumpAndSettle();
+          expect(find.text('Peta lokasi · #A-0142'), findsOneWidget);
+          await tester.tap(find.byTooltip('Tutup peta'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'Modal tinjau aduan tampilkan status kosong foto (rep-0148) dan detail lengkap Selesai (rep-0118)',
+    (tester) async {
+      _setViewport(tester, const Size(1280, 800));
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      final reportRepo = InMemoryReportRepository();
+      final aspirationRepo = InMemoryAspirationRepository();
+      addTearDown(authRepo.dispose);
+      addTearDown(reportRepo.dispose);
+      addTearDown(aspirationRepo.dispose);
+
+      final emptyPhotoReport = (await reportRepo.getReportDetail(
+        'rep-0148',
+      )).dataOrNull!;
+      final doneReport = (await reportRepo.getReportDetail(
+        'rep-0118',
+      )).dataOrNull!;
+
+      await tester.pumpWidget(
+        _wrapAdmin(
+          Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  ElevatedButton(
+                    onPressed: () =>
+                        showUbahStatusDialog(context, report: emptyPhotoReport),
+                    child: const Text('Buka Kosong'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () =>
+                        showUbahStatusDialog(context, report: doneReport),
+                    child: const Text('Buka Selesai'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          authRepo: authRepo,
+          reportRepo: reportRepo,
+          aspirationRepo: aspirationRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Buka Kosong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Belum ada foto lokasi'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup modal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Buka Selesai'));
+      await tester.pumpAndSettle();
+      expect(find.text('FOTO DI LOKASI (1)'), findsOneWidget);
+      expect(find.text('FOTO HASIL PENANGANAN (1)'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(
+        find.text('Status Selesai bersifat final dan tidak dapat diubah lagi.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }
