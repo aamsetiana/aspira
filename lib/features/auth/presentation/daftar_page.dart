@@ -66,7 +66,9 @@ class _DaftarPageState extends ConsumerState<DaftarPage> {
     setState(() => _submitting = false);
 
     result.when(
-      success: (_) => context.go(Routes.beranda),
+      success: (profile) => context.go(
+        profile.peran == UserRole.admin ? Routes.admin : Routes.beranda,
+      ),
       failure: (error) {
         if (error.code == 'email_confirmation_required') {
           ScaffoldMessenger.of(context).showSnackBar(

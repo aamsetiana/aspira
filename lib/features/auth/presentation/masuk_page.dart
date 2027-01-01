@@ -389,7 +389,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
           ),
           SizedBox(height: compactSpacing ? 10 : 14),
           Text(
-            'Warga dan Admin masuk melalui halaman yang sama.',
+            'Warga dan Admin masuk lewat halaman ini dengan email atau Google.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,

@@ -29,10 +29,14 @@ begin
     raise exception 'Akun dengan email % belum ditemukan di auth.users. Daftar dulu melalui aplikasi atau Supabase Auth.', v_email;
   end if;
 
+  alter table public.profiles disable trigger aspira_profiles_guard_role;
+
   insert into public.profiles (id, nama, peran)
   values (v_user_id, 'Admin', 'admin')
   on conflict (id) do update
     set peran = 'admin';
+
+  alter table public.profiles enable trigger aspira_profiles_guard_role;
 
   raise notice 'Berhasil: akun % (id=%) kini berperan admin.', v_email, v_user_id;
 end $$;
