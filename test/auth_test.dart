@@ -412,6 +412,7 @@ void main() {
         expect(find.text('Atau lanjutkan dengan'), findsOneWidget);
         expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
         expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+        expect(find.textContaining('Warga dan Admin masuk lewat halaman ini'), findsNothing);
         expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
         expect(tester.takeException(), isNull);
 

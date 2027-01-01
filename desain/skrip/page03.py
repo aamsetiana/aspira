@@ -917,11 +917,6 @@ btn_d = frame(aksi_m, 0, 0, W - 48, 48, "Tombol — Belum punya akun? Daftar",
 text(btn_d, 0, 0, "Belum punya akun?", size=14, color=LEMAH, sizingH="hug")
 text(btn_d, 0, 0, "Daftar", size=14, weight="Semi Bold", color=PRIMER, sizingH="hug")
 
-text(badan_m, 0, 0,
-     "Warga dan Admin masuk lewat halaman ini\ndengan email atau Google.",
-     size=12, color=LEMAH, w=W - 48, align="center", lh=18,
-     name="Catatan peran masuk")
-
 # ── 2 · Beranda ──────────────────────────────────────────────────────────────
 X += W + GAP_X
 caption(X, Y1 - 28, "2 · Beranda — gulir & dock terpadu")

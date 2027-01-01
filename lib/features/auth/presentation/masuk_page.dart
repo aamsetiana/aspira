@@ -428,18 +428,6 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               ),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            'Warga dan Admin masuk lewat halaman ini dengan email atau Google.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: tokens.isDark
-                  ? const Color(0x99E4DCE6)
-                  : tokens.textMuted.withValues(alpha: 0.85),
-            ),
-          ),
         ],
       ),
     );
