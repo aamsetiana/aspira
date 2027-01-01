@@ -54,6 +54,7 @@ class AdminReportPhotoGallery extends StatefulWidget {
     required this.emptyTitle,
     required this.emptySubtitle,
     required this.photoBadgeLabel,
+    this.onExpandPhoto,
     super.key,
   });
 
@@ -63,6 +64,7 @@ class AdminReportPhotoGallery extends StatefulWidget {
   final String emptyTitle;
   final String emptySubtitle;
   final String photoBadgeLabel;
+  final void Function(int initialIndex)? onExpandPhoto;
 
   @override
   State<AdminReportPhotoGallery> createState() =>
@@ -198,13 +200,19 @@ class _AdminReportPhotoGalleryState extends State<AdminReportPhotoGallery> {
                         label: '${widget.photoBadgeLabel} ${index + 1}, ketuk untuk perbesar',
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => showAdminPhotoLightbox(
-                            context,
-                            report: widget.report,
-                            photos: photos,
-                            initialIndex: index,
-                            title: widget.sectionTitle,
-                          ),
+                          onTap: () {
+                            if (widget.onExpandPhoto != null) {
+                              widget.onExpandPhoto!(index);
+                              return;
+                            }
+                            showAdminPhotoLightbox(
+                              context,
+                              report: widget.report,
+                              photos: photos,
+                              initialIndex: index,
+                              title: widget.sectionTitle,
+                            );
+                          },
                           child: _AdminReportPhotoView(
                             report: widget.report,
                             photo: photos[index],
@@ -264,13 +272,19 @@ class _AdminReportPhotoGalleryState extends State<AdminReportPhotoGallery> {
                         shape: const StadiumBorder(),
                         child: InkWell(
                           customBorder: const StadiumBorder(),
-                          onTap: () => showAdminPhotoLightbox(
-                            context,
-                            report: widget.report,
-                            photos: photos,
-                            initialIndex: safeIndex,
-                            title: widget.sectionTitle,
-                          ),
+                          onTap: () {
+                            if (widget.onExpandPhoto != null) {
+                              widget.onExpandPhoto!(safeIndex);
+                              return;
+                            }
+                            showAdminPhotoLightbox(
+                              context,
+                              report: widget.report,
+                              photos: photos,
+                              initialIndex: safeIndex,
+                              title: widget.sectionTitle,
+                            );
+                          },
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 48),
                             child: const Padding(
@@ -423,6 +437,227 @@ class _AdminReportPhotoView extends StatelessWidget {
   }
 }
 
+Object? _activePhotoLightboxToken;
+WeakReference<NavigatorState>? _activePhotoLightboxNavigator;
+
+bool _hasActivePhotoLightbox() {
+  if (_activePhotoLightboxToken == null) return false;
+  final nav = _activePhotoLightboxNavigator?.target;
+  if (nav == null || !nav.mounted) {
+    _activePhotoLightboxToken = null;
+    _activePhotoLightboxNavigator = null;
+    return false;
+  }
+  return true;
+}
+
+/// Pratinjau foto layar penuh di dalam jendela peninjauan yang sama
+/// (tanpa menumpuk jendela dialog kedua).
+class AdminInlinePhotoViewer extends StatefulWidget {
+  const AdminInlinePhotoViewer({
+    required this.report,
+    required this.photos,
+    required this.title,
+    required this.initialIndex,
+    required this.onBack,
+    required this.onClose,
+    super.key,
+  });
+
+  final Report report;
+  final List<ReportPhoto> photos;
+  final String title;
+  final int initialIndex;
+  final VoidCallback onBack;
+  final VoidCallback onClose;
+
+  @override
+  State<AdminInlinePhotoViewer> createState() => _AdminInlinePhotoViewerState();
+}
+
+class _AdminInlinePhotoViewerState extends State<AdminInlinePhotoViewer> {
+  late final PageController _controller;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.photos.isEmpty
+        ? 0
+        : widget.initialIndex.clamp(0, widget.photos.length - 1);
+    _controller = PageController(initialPage: _index);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminInlinePhotoViewer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.photos.isEmpty) {
+      _index = 0;
+    } else if (_index >= widget.photos.length) {
+      _index = widget.photos.length - 1;
+      if (_controller.hasClients) {
+        _controller.jumpToPage(_index);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final photos = widget.photos;
+    if (photos.isEmpty) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Row(
+              children: [
+                AdminGlassIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Tutup pratinjau foto',
+                  onPressed: widget.onBack,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AdminGlassIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Tutup modal',
+                  onPressed: widget.onClose,
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: tokens.glassBorder),
+          Expanded(
+            child: Center(
+              child: Text(
+                'Foto tidak tersedia.',
+                style: TextStyle(fontSize: 14, color: tokens.textMuted),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final safeIndex = _index.clamp(0, photos.length - 1);
+    final current = photos[safeIndex];
+    final hint = photos.length > 1
+        ? 'Geser untuk foto lain · Cubit untuk perbesar'
+        : 'Cubit untuk perbesar';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            children: [
+              AdminGlassIconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Tutup pratinjau foto',
+                onPressed: widget.onBack,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${widget.title} · ${safeIndex + 1} / ${photos.length}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatShortDateTimeId(current.dibuatPada),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AdminGlassIconButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Tutup modal',
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: tokens.glassBorder),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: ColoredBox(
+                color: const Color(0xFF09080D),
+                child: PageView.builder(
+                  controller: _controller,
+                  itemCount: photos.length,
+                  onPageChanged: (index) => setState(() => _index = index),
+                  itemBuilder: (context, index) => InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: Center(
+                      child: _AdminReportPhotoView(
+                        report: widget.report,
+                        photo: photos[index],
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          child: Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: tokens.textMuted,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Membuka pratinjau foto layar penuh dengan cubit-untuk-perbesar dan geser.
 Future<void> showAdminPhotoLightbox(
   BuildContext context, {
@@ -430,17 +665,31 @@ Future<void> showAdminPhotoLightbox(
   required List<ReportPhoto> photos,
   required String title,
   int initialIndex = 0,
-}) {
-  return showDialog<void>(
-    context: context,
-    barrierColor: const Color(0xE609080D),
-    builder: (_) => _AdminPhotoLightboxDialog(
-      report: report,
-      photos: photos,
-      title: title,
-      initialIndex: initialIndex.clamp(0, photos.length - 1),
-    ),
+}) async {
+  if (_hasActivePhotoLightbox() || photos.isEmpty) return;
+  final token = Object();
+  _activePhotoLightboxToken = token;
+  _activePhotoLightboxNavigator = WeakReference(
+    Navigator.of(context, rootNavigator: true),
   );
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierColor: const Color(0xE609080D),
+      builder: (_) => _AdminPhotoLightboxDialog(
+        report: report,
+        photos: photos,
+        title: title,
+        initialIndex: initialIndex.clamp(0, photos.length - 1),
+        instanceToken: token,
+      ),
+    );
+  } finally {
+    if (identical(_activePhotoLightboxToken, token)) {
+      _activePhotoLightboxToken = null;
+      _activePhotoLightboxNavigator = null;
+    }
+  }
 }
 
 class _AdminPhotoLightboxDialog extends StatefulWidget {
@@ -449,12 +698,14 @@ class _AdminPhotoLightboxDialog extends StatefulWidget {
     required this.photos,
     required this.title,
     required this.initialIndex,
+    required this.instanceToken,
   });
 
   final Report report;
   final List<ReportPhoto> photos;
   final String title;
   final int initialIndex;
+  final Object instanceToken;
 
   @override
   State<_AdminPhotoLightboxDialog> createState() =>
@@ -474,6 +725,10 @@ class _AdminPhotoLightboxDialogState extends State<_AdminPhotoLightboxDialog> {
 
   @override
   void dispose() {
+    if (identical(_activePhotoLightboxToken, widget.instanceToken)) {
+      _activePhotoLightboxToken = null;
+      _activePhotoLightboxNavigator = null;
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -591,11 +846,15 @@ class AdminReportLocationSection extends StatefulWidget {
   const AdminReportLocationSection({
     required this.report,
     this.tileProvider,
+    this.initialLayer,
+    this.onExpandMap,
     super.key,
   });
 
   final Report report;
   final TileProvider? tileProvider;
+  final AspiraMapLayer? initialLayer;
+  final void Function(AspiraMapLayer currentLayer)? onExpandMap;
 
   @override
   State<AdminReportLocationSection> createState() =>
@@ -605,7 +864,7 @@ class AdminReportLocationSection extends StatefulWidget {
 class _AdminReportLocationSectionState
     extends State<AdminReportLocationSection> {
   late final MapController _mapController;
-  AspiraMapLayer _layer = AspiraMapLayer.satellite;
+  late AspiraMapLayer _layer;
   double _zoom = 16.5;
   bool _mapReady = false;
 
@@ -613,11 +872,17 @@ class _AdminReportLocationSectionState
   void initState() {
     super.initState();
     _mapController = MapController();
+    _layer = widget.initialLayer ?? AspiraMapLayer.satellite;
   }
 
   @override
   void didUpdateWidget(covariant AdminReportLocationSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.initialLayer != null &&
+        widget.initialLayer != oldWidget.initialLayer &&
+        widget.initialLayer != _layer) {
+      _layer = widget.initialLayer!;
+    }
     if (oldWidget.report.latitude != widget.report.latitude ||
         oldWidget.report.longitude != widget.report.longitude) {
       _recenter();
@@ -735,12 +1000,18 @@ class _AdminReportLocationSectionState
                     MapFloatingControlButton(
                       icon: Icons.open_in_full_rounded,
                       tooltip: 'Perbesar peta lokasi',
-                      onPressed: () => showAdminFullscreenMapDialog(
-                        context,
-                        report: report,
-                        initialLayer: _layer,
-                        tileProvider: widget.tileProvider,
-                      ),
+                      onPressed: () {
+                        if (widget.onExpandMap != null) {
+                          widget.onExpandMap!(_layer);
+                          return;
+                        }
+                        showAdminFullscreenMapDialog(
+                          context,
+                          report: report,
+                          initialLayer: _layer,
+                          tileProvider: widget.tileProvider,
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -860,32 +1131,321 @@ class _AdminReportLocationSectionState
   }
 }
 
+Object? _activeFullscreenMapToken;
+WeakReference<NavigatorState>? _activeFullscreenMapNavigator;
+
+bool _hasActiveFullscreenMap() {
+  if (_activeFullscreenMapToken == null) return false;
+  final nav = _activeFullscreenMapNavigator?.target;
+  if (nav == null || !nav.mounted) {
+    _activeFullscreenMapToken = null;
+    _activeFullscreenMapNavigator = null;
+    return false;
+  }
+  return true;
+}
+
+/// Peta penuh di dalam jendela peninjauan yang sama
+/// (tanpa menumpuk jendela dialog kedua).
+class AdminInlineFullscreenMap extends StatefulWidget {
+  const AdminInlineFullscreenMap({
+    required this.report,
+    required this.initialLayer,
+    required this.onLayerChanged,
+    required this.onBack,
+    required this.onClose,
+    this.tileProvider,
+    super.key,
+  });
+
+  final Report report;
+  final AspiraMapLayer initialLayer;
+  final ValueChanged<AspiraMapLayer> onLayerChanged;
+  final VoidCallback onBack;
+  final VoidCallback onClose;
+  final TileProvider? tileProvider;
+
+  @override
+  State<AdminInlineFullscreenMap> createState() =>
+      _AdminInlineFullscreenMapState();
+}
+
+class _AdminInlineFullscreenMapState extends State<AdminInlineFullscreenMap> {
+  late final MapController _mapController;
+  late AspiraMapLayer _layer;
+  double _zoom = 17.0;
+  bool _mapReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapController = MapController();
+    _layer = widget.initialLayer;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _moveTo(LatLng center, double zoom) {
+    if (!_mapReady) return;
+    _mapController.move(center, zoom);
+    setState(() => _zoom = zoom);
+  }
+
+  void _toggleLayer() {
+    final next = _layer.toggled;
+    setState(() => _layer = next);
+    widget.onLayerChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final report = widget.report;
+    final point = LatLng(report.latitude, report.longitude);
+    final coords = _formatCoords(report.latitude, report.longitude);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            children: [
+              AdminGlassIconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Tutup peta',
+                onPressed: widget.onBack,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Peta lokasi · ${report.kode ?? report.id}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      report.alamat ?? 'Alamat belum tersedia',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AdminGlassIconButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Tutup modal',
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: tokens.glassBorder),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: tokens.glassBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: point,
+                      initialZoom: _zoom,
+                      minZoom: 12,
+                      maxZoom: 19,
+                      onMapReady: () => _mapReady = true,
+                      onPositionChanged: (camera, _) => _zoom = camera.zoom,
+                    ),
+                    children: [
+                      ...buildAspiraMapTileLayers(
+                        layer: _layer,
+                        tileProvider: widget.tileProvider,
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: point,
+                            width: 48,
+                            height: 52,
+                            alignment: Alignment.topCenter,
+                            child: Semantics(
+                              label: 'Titik lokasi aduan',
+                              child: GoogleMapsTeardropPin(
+                                color: StatusColors.forStatus(report.status),
+                                icon: adminCategoryIcon(report.kategori),
+                                selected: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        MapFloatingControlButton(
+                          icon: Icons.layers_rounded,
+                          tooltip: 'Ganti lapisan peta (${_layer.label})',
+                          active: _layer == AspiraMapLayer.standard,
+                          onPressed: _toggleLayer,
+                        ),
+                        const SizedBox(height: 8),
+                        MapFloatingControlButton(
+                          icon: Icons.my_location_rounded,
+                          tooltip: 'Pusatkan ke titik aduan',
+                          onPressed: () => _moveTo(point, 17.0),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        MapFloatingControlButton(
+                          icon: Icons.add_rounded,
+                          tooltip: 'Perbesar peta',
+                          onPressed: () => _moveTo(
+                            point,
+                            (_zoom + 1).clamp(12.0, 19.0),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        MapFloatingControlButton(
+                          icon: Icons.remove_rounded,
+                          tooltip: 'Perkecil peta',
+                          onPressed: () => _moveTo(
+                            point,
+                            (_zoom - 1).clamp(12.0, 19.0),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    right: 72,
+                    bottom: 12,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: MapAttributionPill(layer: _layer),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                coords,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(0, 48),
+                ),
+                onPressed: () => _openExternalMaps(
+                  context,
+                  latitude: report.latitude,
+                  longitude: report.longitude,
+                ),
+                icon: const Icon(Icons.map_outlined, size: 18),
+                label: const Text('Buka di Maps'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Dialog peta layar penuh untuk memeriksa titik lokasi aduan lebih detail.
 Future<void> showAdminFullscreenMapDialog(
   BuildContext context, {
   required Report report,
   AspiraMapLayer initialLayer = AspiraMapLayer.satellite,
   TileProvider? tileProvider,
-}) {
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _AdminFullscreenMapDialog(
-      report: report,
-      initialLayer: initialLayer,
-      tileProvider: tileProvider,
-    ),
+}) async {
+  if (_hasActiveFullscreenMap()) return;
+  final token = Object();
+  _activeFullscreenMapToken = token;
+  _activeFullscreenMapNavigator = WeakReference(
+    Navigator.of(context, rootNavigator: true),
   );
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _AdminFullscreenMapDialog(
+        report: report,
+        initialLayer: initialLayer,
+        tileProvider: tileProvider,
+        instanceToken: token,
+      ),
+    );
+  } finally {
+    if (identical(_activeFullscreenMapToken, token)) {
+      _activeFullscreenMapToken = null;
+      _activeFullscreenMapNavigator = null;
+    }
+  }
 }
 
 class _AdminFullscreenMapDialog extends StatefulWidget {
   const _AdminFullscreenMapDialog({
     required this.report,
     required this.initialLayer,
+    required this.instanceToken,
     this.tileProvider,
   });
 
   final Report report;
   final AspiraMapLayer initialLayer;
+  final Object instanceToken;
   final TileProvider? tileProvider;
 
   @override
@@ -908,6 +1468,10 @@ class _AdminFullscreenMapDialogState extends State<_AdminFullscreenMapDialog> {
 
   @override
   void dispose() {
+    if (identical(_activeFullscreenMapToken, widget.instanceToken)) {
+      _activeFullscreenMapToken = null;
+      _activeFullscreenMapNavigator = null;
+    }
     _mapController.dispose();
     super.dispose();
   }

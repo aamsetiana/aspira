@@ -22,23 +22,70 @@ import '../../../reports/presentation/widgets/map_style.dart';
 import 'admin_report_review_sections.dart';
 import 'admin_ui.dart';
 
+Object? _activeUbahStatusToken;
+WeakReference<NavigatorState>? _activeUbahStatusNavigator;
+
+bool _hasActiveUbahStatusDialog() {
+  if (_activeUbahStatusToken == null) return false;
+  final nav = _activeUbahStatusNavigator?.target;
+  if (nav == null || !nav.mounted) {
+    _activeUbahStatusToken = null;
+    _activeUbahStatusNavigator = null;
+    return false;
+  }
+  return true;
+}
+
 Future<bool?> showUbahStatusDialog(
   BuildContext context, {
   required Report report,
   TileProvider? tileProvider,
-}) {
-  return showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) =>
-        _UbahStatusDialog(report: report, tileProvider: tileProvider),
+}) async {
+  if (_hasActiveUbahStatusDialog()) return null;
+  final token = Object();
+  _activeUbahStatusToken = token;
+  _activeUbahStatusNavigator = WeakReference(
+    Navigator.of(context, rootNavigator: true),
   );
+  try {
+    return await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UbahStatusDialog(
+        report: report,
+        tileProvider: tileProvider,
+        instanceToken: token,
+      ),
+    );
+  } finally {
+    if (identical(_activeUbahStatusToken, token)) {
+      _activeUbahStatusToken = null;
+      _activeUbahStatusNavigator = null;
+    }
+  }
+}
+
+class _InlinePhotoTarget {
+  const _InlinePhotoTarget({
+    required this.photos,
+    required this.title,
+    required this.initialIndex,
+  });
+
+  final List<ReportPhoto> photos;
+  final String title;
+  final int initialIndex;
 }
 
 class _UbahStatusDialog extends ConsumerStatefulWidget {
-  const _UbahStatusDialog({required this.report, this.tileProvider});
+  const _UbahStatusDialog({
+    required this.report,
+    required this.instanceToken,
+    this.tileProvider,
+  });
 
   final Report report;
+  final Object instanceToken;
   final TileProvider? tileProvider;
 
   @override
@@ -54,6 +101,16 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
   bool _pickingPhoto = false;
   bool _showOpenSettings = false;
   String? _errorMessage;
+  _InlinePhotoTarget? _inlinePhoto;
+  bool _showInlineMap = false;
+  AspiraMapLayer _mapLayer = AspiraMapLayer.satellite;
+
+  bool get _hasSubView => _inlinePhoto != null || _showInlineMap;
+
+  void _clearSubView() {
+    _inlinePhoto = null;
+    _showInlineMap = false;
+  }
 
   @override
   void initState() {
@@ -64,6 +121,10 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
 
   @override
   void dispose() {
+    if (identical(_activeUbahStatusToken, widget.instanceToken)) {
+      _activeUbahStatusToken = null;
+      _activeUbahStatusNavigator = null;
+    }
     _noteController.dispose();
     super.dispose();
   }
@@ -541,6 +602,14 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
       emptyTitle: 'Belum ada foto lokasi',
       emptySubtitle: 'Pelapor tidak melampirkan foto pada aduan ini.',
       photoBadgeLabel: 'Foto lokasi',
+      onExpandPhoto: (index) => setState(() {
+        _showInlineMap = false;
+        _inlinePhoto = _InlinePhotoTarget(
+          photos: buktiFotos,
+          title: 'Foto di lokasi',
+          initialIndex: index,
+        );
+      }),
     );
     final resolutionPhotoSection = existingHasilFotos.isEmpty
         ? null
@@ -551,10 +620,24 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
             emptyTitle: 'Belum ada foto hasil',
             emptySubtitle: '',
             photoBadgeLabel: 'Foto hasil',
+            onExpandPhoto: (index) => setState(() {
+              _showInlineMap = false;
+              _inlinePhoto = _InlinePhotoTarget(
+                photos: existingHasilFotos,
+                title: 'Foto hasil penanganan',
+                initialIndex: index,
+              );
+            }),
           );
     final locationMapSection = AdminReportLocationSection(
       report: report,
       tileProvider: effectiveTileProvider,
+      initialLayer: _mapLayer,
+      onExpandMap: (currentLayer) => setState(() {
+        _inlinePhoto = null;
+        _mapLayer = currentLayer;
+        _showInlineMap = true;
+      }),
     );
     final detailsCard = AdminReportDetailsCard(report: report);
     final statusActionSection = _buildStatusActionSection(
@@ -569,105 +652,186 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
       entries: report.riwayatStatus,
     );
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isCompactScreen ? 12 : 24,
-        vertical: isCompactScreen ? 16 : 24,
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: dialogMaxWidth,
-          maxHeight: dialogMaxHeight,
+    void closeDialog() {
+      if (!_submitting) Navigator.of(context).pop(false);
+    }
+
+    return PopScope(
+      canPop: !_hasSubView && !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _hasSubView) {
+          setState(_clearSubView);
+        }
+      },
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: isCompactScreen ? 12 : 24,
+          vertical: isCompactScreen ? 16 : 24,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: tokens.surfaceCard,
-            borderRadius: BorderRadius.circular(isCompactScreen ? 26 : 32),
-            border: Border.all(color: tokens.glassBorder),
-            boxShadow: [
-              BoxShadow(
-                color: tokens.cardShadow,
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: dialogMaxWidth,
+            minHeight: _hasSubView ? dialogMaxHeight : 0,
+            maxHeight: dialogMaxHeight,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  isCompactScreen ? 16 : 24,
-                  isCompactScreen ? 14 : 18,
-                  isCompactScreen ? 12 : 18,
-                  isCompactScreen ? 12 : 14,
+          child: Container(
+            decoration: BoxDecoration(
+              color: tokens.surfaceCard,
+              borderRadius: BorderRadius.circular(isCompactScreen ? 26 : 32),
+              border: Border.all(color: tokens.glassBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.cardShadow,
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tinjau aduan',
-                            style: TextStyle(
-                              fontSize: isCompactScreen ? 18 : 20,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                              color: tokens.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '${report.kode ?? report.id} · ${report.kategori.label}'
-                                '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: tokens.textMuted,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _inlinePhoto != null
+                ? AdminInlinePhotoViewer(
+                    key: const ValueKey('admin-inline-photo'),
+                    report: report,
+                    photos: _inlinePhoto!.photos,
+                    title: _inlinePhoto!.title,
+                    initialIndex: _inlinePhoto!.initialIndex,
+                    onBack: () => setState(_clearSubView),
+                    onClose: closeDialog,
+                  )
+                : _showInlineMap
+                ? AdminInlineFullscreenMap(
+                    key: const ValueKey('admin-inline-map'),
+                    report: report,
+                    initialLayer: _mapLayer,
+                    tileProvider: effectiveTileProvider,
+                    onLayerChanged: (layer) => _mapLayer = layer,
+                    onBack: () => setState(_clearSubView),
+                    onClose: closeDialog,
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          isCompactScreen ? 16 : 24,
+                          isCompactScreen ? 14 : 18,
+                          isCompactScreen ? 12 : 18,
+                          isCompactScreen ? 12 : 14,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Tinjau aduan',
+                                    style: TextStyle(
+                                      fontSize: isCompactScreen ? 18 : 20,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.3,
+                                      color: tokens.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        '${report.kode ?? report.id} · ${report.kategori.label}'
+                                        '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: tokens.textMuted,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      StatusBadge(status: report.status),
+                                    ],
+                                  ),
+                                ],
                               ),
-                              StatusBadge(status: report.status),
-                            ],
-                          ),
-                        ],
+                            ),
+                            const SizedBox(width: 8),
+                            AdminGlassIconButton(
+                              icon: Icons.close_rounded,
+                              tooltip: 'Tutup modal',
+                              onPressed: closeDialog,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    AdminGlassIconButton(
-                      icon: Icons.close_rounded,
-                      tooltip: 'Tutup modal',
-                      onPressed: () {
-                        if (!_submitting) Navigator.of(context).pop(false);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: tokens.glassBorder),
-              Flexible(
-                child: LayoutBuilder(
-                  builder: (context, bodyConstraints) {
-                    final hPad = isCompactScreen ? 16.0 : 22.0;
-                    if (bodyConstraints.maxWidth >= 700) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 11,
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.fromLTRB(hPad, 16, 8, 22),
+                      Divider(height: 1, color: tokens.glassBorder),
+                      Flexible(
+                        child: LayoutBuilder(
+                          builder: (context, bodyConstraints) {
+                            final hPad = isCompactScreen ? 16.0 : 22.0;
+                            if (bodyConstraints.maxWidth >= 700) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 11,
+                                    child: SingleChildScrollView(
+                                      padding: EdgeInsets.fromLTRB(
+                                        hPad,
+                                        16,
+                                        8,
+                                        22,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          locationPhotoSection,
+                                          const SizedBox(height: 16),
+                                          locationMapSection,
+                                          const SizedBox(height: 16),
+                                          detailsCard,
+                                          if (resolutionPhotoSection !=
+                                              null) ...[
+                                            const SizedBox(height: 16),
+                                            resolutionPhotoSection,
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    flex: 9,
+                                    child: SingleChildScrollView(
+                                      padding: EdgeInsets.fromLTRB(
+                                        0,
+                                        16,
+                                        hPad,
+                                        22,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          statusActionSection,
+                                          const SizedBox(height: 16),
+                                          timelineSection,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+
+                            return SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 22),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -680,54 +844,18 @@ class _UbahStatusDialogState extends ConsumerState<_UbahStatusDialog> {
                                     const SizedBox(height: 16),
                                     resolutionPhotoSection,
                                   ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 9,
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.fromLTRB(0, 16, hPad, 22),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
+                                  const SizedBox(height: 16),
                                   statusActionSection,
                                   const SizedBox(height: 16),
                                   timelineSection,
                                 ],
                               ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 22),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          locationPhotoSection,
-                          const SizedBox(height: 16),
-                          locationMapSection,
-                          const SizedBox(height: 16),
-                          detailsCard,
-                          if (resolutionPhotoSection != null) ...[
-                            const SizedBox(height: 16),
-                            resolutionPhotoSection,
-                          ],
-                          const SizedBox(height: 16),
-                          statusActionSection,
-                          const SizedBox(height: 16),
-                          timelineSection,
-                        ],
+                            );
+                          },
+                        ),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ],
+                    ],
+                  ),
           ),
         ),
       ),
