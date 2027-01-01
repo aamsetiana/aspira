@@ -148,6 +148,17 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(find.text('Dasbor Admin'), findsOneWidget);
+          if (entry.value.width >= 600) {
+            final variant = entry.value.width < 840
+                ? 'ikon'
+                : mode == ThemeMode.dark
+                ? 'gelap'
+                : 'cerah';
+            expect(
+              find.image(AssetImage('assets/images/aspira-$variant.png')),
+              findsOneWidget,
+            );
+          }
           expect(find.text('Total Laporan'), findsOneWidget);
           expect(find.text('Laporan per kategori'), findsOneWidget);
           expect(find.text('Distribusi status'), findsOneWidget);

@@ -274,6 +274,8 @@ IKON = {
     "lapis": "M12 3.6 L20.4 7.9 L12 12.2 L3.6 7.9 Z M4.6 12 L12 15.9 L19.4 12 M4.6 16.1 L12 20 L19.4 16.1",
     "kompas": "M12 20.4 C16.6 20.4 20.4 16.6 20.4 12 C20.4 7.4 16.6 3.6 12 3.6 C7.4 3.6 3.6 7.4 3.6 12 C3.6 16.6 7.4 20.4 12 20.4 Z M15.6 8.4 L13.8 13.8 L8.4 15.6 L10.2 10.2 Z",
     "target": "M12 19.6 C16.2 19.6 19.6 16.2 19.6 12 C19.6 7.8 16.2 4.4 12 4.4 C7.8 4.4 4.4 7.8 4.4 12 C4.4 16.2 7.8 19.6 12 19.6 Z M12 14.4 C13.3 14.4 14.4 13.3 14.4 12 C14.4 10.7 13.3 9.6 12 9.6 C10.7 9.6 9.6 10.7 9.6 12 C9.6 13.3 10.7 14.4 12 14.4 Z M12 2.4 V5.6 M12 18.4 V21.6 M2.4 12 H5.6 M18.4 12 H21.6",
+    "mata": "M2.8 12 C4.8 7.8 8.2 6 12 6 C15.8 6 19.2 7.8 21.2 12 C19.2 16.2 15.8 18 12 18 C8.2 18 4.8 16.2 2.8 12 Z M12 14.6 A2.6 2.6 0 1 0 12 9.4 A2.6 2.6 0 1 0 12 14.6",
+    "mata-tutup": "M3.5 3.5 L20.5 20.5 M10.6 6.2 C11.1 6.1 11.5 6 12 6 C15.8 6 19.2 7.8 21.2 12 C20.4 13.6 19.4 14.9 18.2 15.9 M6.2 8.2 C4.8 9.2 3.7 10.5 2.8 12 C4.8 16.2 8.2 18 12 18 C13.5 18 14.9 17.7 16.2 17.1",
 }
 
 
@@ -427,6 +429,109 @@ def navbar_dock(parent, x, y, w=358, aktif="beranda"):
 
 
 # ── foto & scrim ──────────────────────────────────────────────────────────────
+def logo_aspira(parent, x, y, lebar, di_foto=False):
+    """Sisipkan vektor resmi. Di atas foto gelap, warna merek selalu tetap."""
+    tinggi = lebar * 200 / 776
+    sumber = os.path.join(ASET, "logo-aspira", "aspira-horizontal-gelap")
+    if di_foto:
+        return run("image.place", {"path": sumber + ".png", "parent": parent,
+                                   "x": x, "y": y, "width": lebar, "height": tinggi,
+                                   "mode": "fit", "name": "Logo ASPIRA"})["id"]
+    # Impor sebagai path agar bind.py mengikat simbol dan tulisan ke tema.
+    with open(sumber + ".svg", encoding="utf-8") as f:
+        svg = f.read().replace('width="776" height="200"',
+                               f'width="{lebar}" height="{tinggi}"')
+    svg = svg.replace("#FFFFFF", DI_PERMUKAAN)
+    kotak = rect(parent, x, y, lebar, tinggi, "Logo ASPIRA", fill="transparent")
+    logo = run("edit.pasteReplace", {"ids": [kotak], "svg": svg})["ids"][0]
+    setp(logo, name="Logo ASPIRA")
+    return logo
+
+
+def logo_orb_aspira(parent, x, y, ukuran=88):
+    """Emblem orb kaca bercahaya ASPIRA dengan cincin orbital & simbol vektor tajam."""
+    wadah_w = round(ukuran * 2.0)
+    wadah_h = round(ukuran * 1.44)
+    cx = wadah_w / 2
+    cy = wadah_h / 2
+    wadah = frame(parent, x, y, wadah_w, wadah_h, "Orb ASPIRA",
+                  fill="transparent", clip=False, sizingH="fixed", sizingV="fixed")
+
+    # 2 cincin orbital konsentris tipis
+    for idx, rasio in enumerate((1.72, 1.32), start=1):
+        d_c = round(ukuran * rasio)
+        cincin = frame(wadah, cx - d_c / 2, cy - d_c / 2, d_c, d_c,
+                       "Cincin orbital %d" % idx, fill="transparent",
+                       cornerRadius=d_c / 2, stroke=KACA_GARIS, strokeWeight=1,
+                       sizingH="fixed", sizingV="fixed")
+        setp([cincin], opacity=0.48 if idx == 1 else 0.78)
+
+    # Aura pendaran lembut di belakang orb
+    d_aura = round(ukuran * 1.48)
+    aura = ellipse(wadah, cx - d_aura / 2, cy - d_aura / 2, d_aura, d_aura,
+                   "Aura orb ASPIRA", fill="#9E64AF")
+    setp([aura], fills=[{"type": "radialGradient",
+                         "stops": ["#9E64AF58", "#9E64AF1E", "#9E64AF00"]}],
+         effects=[{"type": "layerBlur", "radius": 24}])
+
+    # Bola kaca Obsidian Plum
+    bola = frame(wadah, cx - ukuran / 2, cy - ukuran / 2, ukuran, ukuran,
+                 "Bola orb ASPIRA", fill="#241333", cornerRadius=ukuran / 2,
+                 stroke="#F3DBF7CC", strokeWeight=1.25, clip=True,
+                 sizingH="fixed", sizingV="fixed")
+    setp([bola], fills=[{"type": "radialGradient",
+                         "stops": [
+                             {"color": "#140B1D", "position": 0.0},
+                             {"color": "#241333", "position": 0.56},
+                             {"color": "#633C76", "position": 0.85},
+                             {"color": "#ECD2EE", "position": 1.0},
+                         ]}],
+         effects=[
+             {"type": "innerShadow", "offset": [0, 2], "radius": 6,
+              "spread": 0, "color": "#F7E2FB99"},
+             {"type": "dropShadow", "offset": [0, 8], "radius": 22,
+              "spread": -2, "color": "#00000066"},
+         ])
+
+    # Kilau kaca atas halus
+    kw, kh = round(ukuran * 0.58), round(ukuran * 0.30)
+    kilau = ellipse(bola, (ukuran - kw) / 2 - 4, round(ukuran * 0.12), kw, kh,
+                    "Kilau orb", fill="#F9EEFB")
+    setp([kilau], fills=[{"type": "radialGradient",
+                          "stops": ["#F9EEFB54", "#E8CEF000"]}])
+
+    # Simbol vektor ASPIRA (A + balon percakapan) berwarna mutiara tetap
+    sym_w = round(ukuran * 0.44)
+    sym_h = round(sym_w * 736 / 800)
+    sx = (ukuran - sym_w) / 2
+    sy = (ukuran - sym_h) / 2 - 1
+    sumber_sym = os.path.join(ASET, "logo-aspira", "aspira-simbol-plum.svg")
+    with open(sumber_sym, encoding="utf-8") as f:
+        svg = f.read().replace('width="824" height="760"',
+                               f'width="{sym_w}" height="{sym_h}"')
+    svg = svg.replace("#5B3A63", "#FAF5FC")
+    kotak = rect(bola, sx, sy, sym_w, sym_h, "Simbol orb ASPIRA", fill="transparent")
+    simbol = run("edit.pasteReplace", {"ids": [kotak], "svg": svg})["ids"][0]
+    setp(simbol, name="Simbol orb ASPIRA")
+    return wadah
+
+
+def ikon_google(parent, x, y, ukuran=18):
+    """Lambang G 4 warna resmi Google sebagai vektor tajam."""
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{ukuran}" height="{ukuran}" viewBox="0 0 24 24">'
+        '<path fill="#EA4335" d="M12 5.04c1.66 0 3.15.57 4.32 1.69l3.24-3.24C17.6 1.66 15.05.5 12 .5 7.46.5 3.55 3.1 1.64 6.91l3.77 2.93C6.3 7.16 8.91 5.04 12 5.04z"/>'
+        '<path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.16-2 3.71-4.94 3.71-8.7z"/>'
+        '<path fill="#FBBC05" d="M5.41 14.16A7.01 7.01 0 0 1 5.04 12c0-.75.13-1.48.37-2.16L1.64 6.91A11.48 11.48 0 0 0 .5 12c0 1.85.44 3.6 1.14 5.09l3.77-2.93z"/>'
+        '<path fill="#34A853" d="M12 23.5c3.05 0 5.61-1.01 7.48-2.73l-3.71-2.88c-1.01.68-2.3 1.09-3.77 1.09-3.09 0-5.7-2.12-6.59-4.96l-3.77 2.93C3.55 20.9 7.46 23.5 12 23.5z"/>'
+        '</svg>'
+    )
+    kotak = rect(parent, x, y, ukuran, ukuran, "Ikon Google", fill="transparent")
+    g = run("edit.pasteReplace", {"ids": [kotak], "svg": svg})["ids"][0]
+    setp(g, name="Ikon Google")
+    return g
+
+
 def foto(parent, x, y, w, h, nama, berkas, radius=0):
     f = frame(parent, x, y, w, h, nama, fill=VARIAN, cornerRadius=radius, clip=True,
               sizingH="fixed", sizingV="fixed")

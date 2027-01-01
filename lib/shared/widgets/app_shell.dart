@@ -16,6 +16,7 @@ import '../../app/breakpoints.dart';
 import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../../features/auth/data/auth_repository.dart';
+import 'aspira_logo.dart';
 
 class _NavItem {
   const _NavItem({
@@ -179,7 +180,15 @@ class AppShell extends ConsumerWidget {
                       GoRouter.maybeOf(context)?.go(items[i].route),
                   leading: Padding(
                     padding: const EdgeInsets.only(top: 16, bottom: 12),
-                    child: _BrandLogoBox(tokens: tokens, size: 40),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: Image.asset(
+                        'assets/images/aspira-ikon.png',
+                        width: 40,
+                        height: 40,
+                        semanticLabel: 'ASPIRA',
+                      ),
+                    ),
                   ),
                   destinations: [
                     for (final item in items)
@@ -211,36 +220,20 @@ class AppShell extends ConsumerWidget {
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _BrandLogoBox(tokens: tokens, size: 40),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'ASPIRA',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.3,
-                                        color: tokens.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      isAdmin ? 'Desa Cantilan' : 'Lapor Warga',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: tokens.sidebarInactiveFg,
-                                      ),
-                                    ),
-                                  ],
+                              const AspiraLogo(width: 136),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 2, top: 4),
+                                child: Text(
+                                  isAdmin ? 'Desa Cantilan' : 'Lapor Warga',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: tokens.sidebarInactiveFg,
+                                  ),
                                 ),
                               ),
                             ],
@@ -348,37 +341,6 @@ class AppShell extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _BrandLogoBox extends StatelessWidget {
-  const _BrandLogoBox({required this.tokens, required this.size});
-
-  final AspiraThemeTokens tokens;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: tokens.accent,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.accent.withValues(alpha: tokens.isDark ? 0.35 : 0.22),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Icon(
-        Icons.campaign_rounded,
-        size: size * 0.52,
-        color: tokens.onAccent,
-      ),
     );
   }
 }
