@@ -392,3 +392,48 @@ select test.assert('OAuth Google memakai full_name dan tetap berperan warga',
       and nama = 'Budi Google'
       and peran = 'warga'
   ));
+
+-- ── 36..38 · Email admin resmi aamsetiana27@gmail.com ─────────────────────
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+values (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'aamsetiana27@gmail.com',
+  null,
+  '{"nama": "Aam Setiana"}'::jsonb
+);
+
+select test.assert('aamsetiana27@gmail.com belum terverifikasi mulai sebagai warga',
+  exists (
+    select 1 from profiles
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and peran = 'warga'
+  ));
+
+update auth.users
+   set email_confirmed_at = now()
+ where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+select test.assert('aamsetiana27@gmail.com otomatis menjadi admin setelah email terverifikasi',
+  exists (
+    select 1 from profiles
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and peran = 'admin'
+  ));
+
+delete from auth.users where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+values (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'aamsetiana27@gmail.com',
+  now(),
+  '{"full_name": "Aam Setiana"}'::jsonb
+);
+
+select test.assert('Google OAuth aamsetiana27@gmail.com langsung mendapat nama dan peran admin',
+  exists (
+    select 1 from profiles
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and nama = 'Aam Setiana'
+      and peran = 'admin'
+  ));

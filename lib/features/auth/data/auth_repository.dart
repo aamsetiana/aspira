@@ -60,6 +60,8 @@ class InMemoryAuthRepository implements AuthRepository {
     email: 'sari.wulandari@desa.id',
   );
 
+  static const primaryAdminEmail = 'aamsetiana27@gmail.com';
+
   static final demoAdmin = Profile(
     id: 'demo-admin-1',
     nama: 'Admin Desa Cantilan',
@@ -95,7 +97,11 @@ class InMemoryAuthRepository implements AuthRepository {
       );
     }
 
-    _current = normalized.contains('admin') ? demoAdmin : demoWarga.copyWith(email: normalized);
+    final isAdminEmail =
+        normalized == primaryAdminEmail || normalized.contains('admin');
+    _current = isAdminEmail
+        ? demoAdmin.copyWith(email: normalized)
+        : demoWarga.copyWith(email: normalized);
     _controller.add(_current);
     return Success(_current!);
   }

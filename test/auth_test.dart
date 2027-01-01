@@ -83,6 +83,19 @@ void main() {
       expect(repo.currentProfile?.peran, UserRole.warga);
     });
 
+    test('signIn mengenali aamsetiana27@gmail.com sebagai Admin', () async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      final result = await repo.signIn(
+        email: 'aamsetiana27@gmail.com',
+        password: 'password123',
+      );
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull?.peran, UserRole.admin);
+      expect(result.dataOrNull?.email, 'aamsetiana27@gmail.com');
+    });
+
     test('resolveProfileDisplayName memprioritaskan nama, full_name, name, email, lalu Warga', () {
       expect(
         resolveProfileDisplayName(
@@ -257,6 +270,28 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+    });
+
+    testWidgets('MasukPage masuk dengan aamsetiana27@gmail.com menuju Dasbor Admin', (tester) async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(repo)],
+          child: const AspiraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'aamsetiana27@gmail.com');
+      await tester.enterText(fields.at(1), 'rahasia123');
+      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(repo.currentProfile?.peran, UserRole.admin);
+      expect(find.text('Dasbor Admin'), findsOneWidget);
     });
 
     testWidgets('MasukPage dialog lupa kata sandi menampilkan konfirmasi', (tester) async {
