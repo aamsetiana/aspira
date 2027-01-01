@@ -5,13 +5,17 @@
 import 'package:aspira/app/app.dart';
 import 'package:aspira/app/router.dart';
 import 'package:aspira/app/theme.dart';
+import 'package:aspira/core/errors.dart';
+import 'package:aspira/core/supabase.dart';
 import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/auth/data/supabase_auth_repository.dart';
+import 'package:aspira/features/auth/presentation/atur_ulang_sandi_page.dart';
 import 'package:aspira/features/auth/presentation/auth_validators.dart';
 import 'package:aspira/shared/models/enums.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 void main() {
   group('AuthValidators', () {
@@ -605,5 +609,164 @@ void main() {
         expect(find.text('Lapor Warga dan Aspirasi'), findsOneWidget);
       },
     );
+  });
+
+  group('Pemulihan Kata Sandi via Email', () {
+    test('buildResetPasswordRedirectUrl memakai null di Web dan deep link di native', () {
+      expect(buildResetPasswordRedirectUrl(isWeb: true), isNull);
+      expect(buildResetPasswordRedirectUrl(isWeb: false), kOAuthRedirectUrl);
+    });
+
+    test('mapError memetakan kesalahan pemulihan kata sandi ke bahasa Indonesia', () {
+      expect(
+        mapError(const AuthException('New password should be different from the old password.'))
+            .message,
+        'Kata sandi baru harus berbeda dari kata sandi sebelumnya.',
+      );
+      expect(
+        mapError(const AuthException('Email rate limit exceeded')).message,
+        'Permintaan terlalu sering. Tunggu beberapa saat lalu coba lagi.',
+      );
+      expect(
+        mapError(const AuthException('Email link is invalid or has expired'))
+            .message,
+        'Tautan pemulihan sudah kedaluwarsa atau tidak valid. Silakan minta tautan baru.',
+      );
+    });
+
+    test('InMemoryAuthRepository updatePassword dan cancelPasswordRecovery', () async {
+      final repo = InMemoryAuthRepository();
+      addTearDown(repo.dispose);
+
+      repo.triggerPasswordRecovery(profile: InMemoryAuthRepository.demoAdmin);
+      expect(repo.isPasswordRecoveryPending, isTrue);
+
+      final shortRes = await repo.updatePassword(newPassword: '123');
+      expect(shortRes.isFailure, isTrue);
+      expect(repo.isPasswordRecoveryPending, isTrue);
+
+      final okRes = await repo.updatePassword(newPassword: 'passwordBaru123');
+      expect(okRes.isSuccess, isTrue);
+      expect(repo.isPasswordRecoveryPending, isFalse);
+
+      repo.triggerPasswordRecovery(profile: InMemoryAuthRepository.demoWarga);
+      expect(repo.isPasswordRecoveryPending, isTrue);
+      final cancelRes = await repo.cancelPasswordRecovery();
+      expect(cancelRes.isSuccess, isTrue);
+      expect(repo.isPasswordRecoveryPending, isFalse);
+      expect(repo.currentProfile, isNull);
+    });
+
+    testWidgets(
+      'event passwordRecovery mengarahkan ke AturUlangSandiPage, validasi, lalu ke Dasbor Admin',
+      (tester) async {
+        final repo = InMemoryAuthRepository();
+        addTearDown(repo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repo)],
+            child: const AspiraApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Selamat datang'), findsOneWidget);
+
+        repo.triggerPasswordRecovery(
+          profile: InMemoryAuthRepository.demoAdmin.copyWith(
+            email: 'aamsetiana27@gmail.com',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Buat kata sandi baru'), findsOneWidget);
+        expect(find.textContaining('aamsetiana27@gmail.com'), findsOneWidget);
+
+        // Validasi sandi pendek & konfirmasi tidak sama.
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), '1234');
+        await tester.enterText(fields.at(1), '5678');
+        await tester.tap(find.widgetWithText(FilledButton, 'Simpan Kata Sandi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kata sandi minimal 8 karakter.'), findsOneWidget);
+        expect(find.text('Konfirmasi kata sandi tidak sama.'), findsOneWidget);
+
+        // Simpan sandi baru yang valid -> lanjut ke Dasbor Admin.
+        await tester.enterText(fields.at(0), 'SandiBaru123!');
+        await tester.enterText(fields.at(1), 'SandiBaru123!');
+        await tester.tap(find.widgetWithText(FilledButton, 'Simpan Kata Sandi'));
+        await tester.pumpAndSettle();
+
+        expect(repo.isPasswordRecoveryPending, isFalse);
+        expect(find.text('Kata sandi berhasil diperbarui.'), findsOneWidget);
+        expect(find.text('Dasbor Admin'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Batal & Kembali ke Masuk membatalkan mode pemulihan kata sandi',
+      (tester) async {
+        final repo = InMemoryAuthRepository();
+        addTearDown(repo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repo)],
+            child: const AspiraApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        repo.triggerPasswordRecovery(profile: InMemoryAuthRepository.demoWarga);
+        await tester.pumpAndSettle();
+        expect(find.text('Buat kata sandi baru'), findsOneWidget);
+
+        await tester.tap(find.text('Batal & Kembali ke Masuk'));
+        await tester.pumpAndSettle();
+
+        expect(repo.isPasswordRecoveryPending, isFalse);
+        expect(repo.currentProfile, isNull);
+        expect(find.text('Selamat datang'), findsOneWidget);
+      },
+    );
+
+    for (final entry in const <String, Size>{
+      'compact 360×800': Size(360, 800),
+      'expanded 1280×800': Size(1280, 800),
+    }.entries) {
+      for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+        testWidgets(
+          'AturUlangSandiPage bebas overflow (${entry.key}, ${mode.name})',
+          (tester) async {
+            tester.view.physicalSize = entry.value;
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+
+            final repo = InMemoryAuthRepository(
+              initialProfile: InMemoryAuthRepository.demoWarga,
+            );
+            addTearDown(repo.dispose);
+
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [authRepositoryProvider.overrideWithValue(repo)],
+                child: MaterialApp(
+                  theme: buildLightTheme(),
+                  darkTheme: buildDarkTheme(),
+                  themeMode: mode,
+                  home: const AturUlangSandiPage(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(find.text('Buat kata sandi baru'), findsOneWidget);
+            expect(find.text('Simpan Kata Sandi'), findsOneWidget);
+          },
+        );
+      }
+    }
   });
 }

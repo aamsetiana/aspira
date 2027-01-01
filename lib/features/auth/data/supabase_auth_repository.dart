@@ -49,6 +49,10 @@ const Map<String, String> kGoogleOAuthQueryParams = <String, String>{
   'prompt': 'select_account',
 };
 
+/// URL tujuan tautan pemulihan kata sandi (null di Web agar memakai origin aktif).
+String? buildResetPasswordRedirectUrl({required bool isWeb}) =>
+    isWeb ? null : kOAuthRedirectUrl;
+
 /// Di iOS, OAuth memakai `SFSafariViewController` yang tidak menutup otomatis
 /// saat redirect ke custom URL scheme sehingga harus ditutup eksplisit.
 bool shouldDismissOAuthInAppBrowser({
@@ -74,6 +78,13 @@ class SupabaseAuthRepository implements AuthRepository {
     _subscription = _client.auth.onAuthStateChange.listen(
       (event) async {
         final user = event.session?.user;
+        if (event.event == AuthChangeEvent.passwordRecovery) {
+          _passwordRecoveryPending = true;
+          _recoveryController.add(true);
+        } else if (user == null || event.event == AuthChangeEvent.signedOut) {
+          _passwordRecoveryPending = false;
+          _recoveryController.add(false);
+        }
         if (user == null) {
           _current = null;
           _controller.add(null);
@@ -110,11 +121,23 @@ class SupabaseAuthRepository implements AuthRepository {
 
   final SupabaseClient _client;
   late final StreamController<Profile?> _controller;
+  final StreamController<bool> _recoveryController =
+      StreamController<bool>.broadcast();
   late final StreamSubscription<AuthState> _subscription;
   Profile? _current;
+  bool _passwordRecoveryPending = false;
 
   @override
   Profile? get currentProfile => _current;
+
+  @override
+  bool get isPasswordRecoveryPending => _passwordRecoveryPending;
+
+  @override
+  Stream<bool> watchPasswordRecovery() async* {
+    yield _passwordRecoveryPending;
+    yield* _recoveryController.stream;
+  }
 
   Future<Profile> _fetchProfile(User user) async {
     final row = await _client
@@ -260,7 +283,10 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<Result<void>> resetPassword({required String email}) async {
     try {
-      await _client.auth.resetPasswordForEmail(email.trim());
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: buildResetPasswordRedirectUrl(isWeb: kIsWeb),
+      );
       return const Success(null);
     } catch (error) {
       return Failure(mapError(error));
@@ -268,9 +294,43 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<Result<void>> updatePassword({required String newPassword}) async {
+    if (newPassword.length < 8) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Kata sandi minimal 8 karakter.',
+        ),
+      );
+    }
+    try {
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+      _passwordRecoveryPending = false;
+      _recoveryController.add(false);
+      final user = _client.auth.currentUser;
+      if (user != null) {
+        _current = await _fetchProfile(user);
+        _controller.add(_current);
+      }
+      return const Success(null);
+    } catch (error) {
+      return Failure(mapError(error));
+    }
+  }
+
+  @override
+  Future<Result<void>> cancelPasswordRecovery() async {
+    _passwordRecoveryPending = false;
+    _recoveryController.add(false);
+    return signOut();
+  }
+
+  @override
   Future<Result<void>> signOut() async {
     try {
       await _client.auth.signOut();
+      _passwordRecoveryPending = false;
+      _recoveryController.add(false);
       _current = null;
       _controller.add(null);
       return const Success(null);
@@ -281,6 +341,7 @@ class SupabaseAuthRepository implements AuthRepository {
 
   void dispose() {
     _subscription.cancel();
+    _recoveryController.close();
     _controller.close();
   }
 }

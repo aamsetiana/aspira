@@ -17,6 +17,7 @@ import '../features/admin/presentation/kelola_aspirasi_page.dart';
 import '../features/admin/presentation/kelola_laporan_page.dart';
 import '../features/admin/presentation/pengaturan_admin_page.dart';
 import '../features/aspirations/presentation/aspirasi_page.dart';
+import '../features/auth/presentation/atur_ulang_sandi_page.dart';
 import '../features/auth/presentation/daftar_page.dart';
 import '../features/auth/presentation/masuk_page.dart';
 import '../features/auth/presentation/pembuka_page.dart';
@@ -33,6 +34,7 @@ abstract final class Routes {
   static const pembuka = '/pembuka';
   static const masuk = '/masuk';
   static const daftar = '/daftar';
+  static const aturUlangSandi = '/atur-ulang-sandi';
   static const loginCallback = '/login-callback';
   static const beranda = '/beranda';
   static const peta = '/peta';
@@ -53,11 +55,17 @@ abstract final class Routes {
 /// Sengaja tidak bergantung pada tipe Supabase agar router mudah diuji
 /// dengan data palsu.
 class AuthState {
-  const AuthState({this.userId, this.isAdmin = false, this.loading = true});
+  const AuthState({
+    this.userId,
+    this.isAdmin = false,
+    this.loading = true,
+    this.passwordRecovery = false,
+  });
 
   final String? userId;
   final bool isAdmin;
   final bool loading;
+  final bool passwordRecovery;
 
   bool get isSignedIn => userId != null;
 }
@@ -83,6 +91,15 @@ GoRouter buildRouter(
       // ke halaman masuk bagi pengguna yang sebenarnya sudah login.
       if (auth.loading) {
         return loc == Routes.pembuka ? null : Routes.pembuka;
+      }
+
+      if (auth.passwordRecovery) {
+        return loc == Routes.aturUlangSandi ? null : Routes.aturUlangSandi;
+      }
+      if (loc == Routes.aturUlangSandi) {
+        return auth.isSignedIn
+            ? (auth.isAdmin ? Routes.admin : Routes.beranda)
+            : Routes.masuk;
       }
 
       if (!auth.isSignedIn) {
@@ -122,6 +139,10 @@ GoRouter buildRouter(
       GoRoute(
         path: Routes.daftar,
         builder: (context, state) => const DaftarPage(),
+      ),
+      GoRoute(
+        path: Routes.aturUlangSandi,
+        builder: (context, state) => const AturUlangSandiPage(),
       ),
       GoRoute(
         path: Routes.loginCallback,
