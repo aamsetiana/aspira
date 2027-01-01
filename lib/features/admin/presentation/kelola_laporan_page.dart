@@ -84,6 +84,8 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
                   break;
                 }
               }
+              final firstReviewable =
+                  firstEditable ?? (filtered.isNotEmpty ? filtered.first : null);
 
               return LayoutBuilder(
                 builder: (context, constraints) {
@@ -172,17 +174,17 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
                                         horizontal: 20,
                                       ),
                                     ),
-                                    onPressed: firstEditable == null
+                                    onPressed: firstReviewable == null
                                         ? null
                                         : () => showUbahStatusDialog(
                                             context,
-                                            report: firstEditable!,
+                                            report: firstReviewable,
                                           ),
                                     icon: const Icon(
-                                      Icons.edit_outlined,
+                                      Icons.rate_review_outlined,
                                       size: 18,
                                     ),
-                                    label: const Text('Ubah status'),
+                                    label: const Text('Tinjau aduan'),
                                   ),
                                 ],
                               )
@@ -286,19 +288,19 @@ class _KelolaLaporanPageState extends ConsumerState<KelolaLaporanPage> {
                                       ),
                                     ),
                                   ),
-                                  if (wide && firstEditable != null) ...[
+                                  if (wide && firstReviewable != null) ...[
                                     const SizedBox(width: 12),
                                     TextButton.icon(
                                       onPressed: () => showUbahStatusDialog(
                                         context,
-                                        report: firstEditable!,
+                                        report: firstReviewable,
                                       ),
                                       icon: const Icon(
                                         Icons.arrow_forward_rounded,
                                         size: 16,
                                       ),
                                       iconAlignment: IconAlignment.end,
-                                      label: const Text('Buka modal'),
+                                      label: const Text('Tinjau aduan'),
                                     ),
                                   ],
                                 ],

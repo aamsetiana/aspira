@@ -387,7 +387,7 @@ class AdminReportTable extends StatelessWidget {
                 SizedBox(width: 72, child: _headerCell('Waktu', tokens)),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: 82,
+                  width: 88,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: _headerCell('Aksi', tokens),
@@ -440,113 +440,115 @@ class _ReportTableRow extends StatelessWidget {
     final tokens = AspiraThemeTokens.of(context);
     final isFinal = report.status.isFinal;
 
-    return ColoredBox(
+    return Material(
       color: background,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 20,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    report.pelaporDisamarkan ?? 'Warga',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.textPrimary,
+      child: InkWell(
+        onTap: onAction,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 20,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      report.pelaporDisamarkan ?? 'Warga',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                      ),
                     ),
-                  ),
-                  Text(
-                    report.kode ?? report.id,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: tokens.textMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    Text(
+                      '${report.kode ?? report.id}'
+                      '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 14,
-              child: Text(
-                report.kategori.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: tokens.textPrimary),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 22,
-              child: Text(
-                report.alamat ?? report.deskripsi,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: tokens.textMuted),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 132,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: StatusBadge(status: report.status),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 72,
-              child: Text(
-                formatAdminRelativeTime(report.dibuatPada),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: tokens.textMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 82,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Material(
-                  color: isFinal ? Colors.transparent : tokens.glassStrong,
-                  shape: StadiumBorder(
-                    side: BorderSide(color: tokens.glassBorder),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 14,
+                child: Text(
+                  report.kategori.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: tokens.textPrimary),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 22,
+                child: Text(
+                  report.alamat ?? report.deskripsi,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: tokens.textMuted),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 132,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StatusBadge(status: report.status),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 72,
+                child: Text(
+                  formatAdminRelativeTime(report.dibuatPada),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: isFinal ? null : onAction,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 68,
-                        minHeight: 48,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            isFinal ? 'Final' : 'Ubah',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isFinal
-                                  ? tokens.textMuted
-                                  : tokens.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 88,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Material(
+                    color: isFinal ? tokens.glass : tokens.glassStrong,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: tokens.glassBorder),
+                    ),
+                    child: InkWell(
+                      customBorder: const StadiumBorder(),
+                      onTap: onAction,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 72,
+                          minHeight: 48,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              isFinal ? 'Detail' : 'Tinjau',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.textPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -555,8 +557,8 @@ class _ReportTableRow extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -585,7 +587,7 @@ class AdminCompactReportCard extends StatelessWidget {
       roseTint: highlight,
       borderRadius: 24,
       padding: const EdgeInsets.all(16),
-      onTap: isFinal ? null : onAction,
+      onTap: onAction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -639,7 +641,8 @@ class AdminCompactReportCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Pelapor: ${report.pelaporDisamarkan ?? 'Warga'}',
+                  'Pelapor: ${report.pelaporDisamarkan ?? 'Warga'}'
+                  '${report.fotos.isNotEmpty ? ' · ${report.fotos.length} foto' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: tokens.textMuted),
@@ -647,13 +650,13 @@ class AdminCompactReportCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Material(
-                color: isFinal ? Colors.transparent : tokens.glassStrong,
+                color: isFinal ? tokens.glass : tokens.glassStrong,
                 shape: StadiumBorder(
                   side: BorderSide(color: tokens.glassBorder),
                 ),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
-                  onTap: isFinal ? null : onAction,
+                  onTap: onAction,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
@@ -661,14 +664,12 @@ class AdminCompactReportCard extends StatelessWidget {
                       child: Center(
                         widthFactor: 1,
                         child: Text(
-                          isFinal ? 'Final' : 'Ubah status',
+                          isFinal ? 'Lihat detail' : 'Tinjau aduan',
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: isFinal
-                                ? tokens.textMuted
-                                : tokens.textPrimary,
+                            color: tokens.textPrimary,
                           ),
                         ),
                       ),

@@ -84,6 +84,7 @@ void _setViewport(WidgetTester tester, Size size) {
 Widget _wrap(Widget child, {AuthRepository? authRepo, ThemeMode? mode}) {
   return ProviderScope(
     overrides: [
+      mapTileProviderProvider.overrideWithValue(_FakeTileProvider()),
       if (authRepo != null) authRepositoryProvider.overrideWithValue(authRepo),
     ],
     child: Consumer(
@@ -146,7 +147,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Kelola laporan'), findsOneWidget);
-      expect(find.text('Ubah status'), findsWidgets);
+      expect(find.text('Tinjau aduan'), findsWidgets);
     });
 
     testWidgets(
