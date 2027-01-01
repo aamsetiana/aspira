@@ -39,12 +39,18 @@ IconData _categoryIcon(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => Icons.route_rounded,
   ReportCategory.lampuMati => Icons.lightbulb_outline_rounded,
   ReportCategory.sampah => Icons.delete_outline_rounded,
+  ReportCategory.drainase => Icons.water_drop_outlined,
+  ReportCategory.fasilitasUmum => Icons.domain_rounded,
+  ReportCategory.lainnya => Icons.category_outlined,
 };
 
 String _categoryHint(ReportCategory category) => switch (category) {
   ReportCategory.jalanRusak => 'Aspal berlubang, retak, atau mengganggu lalu lintas.',
   ReportCategory.lampuMati => 'Lampu penerangan jalan umum padam atau berkedip.',
   ReportCategory.sampah => 'Tumpukan sampah belum terangkut di fasilitas umum.',
+  ReportCategory.drainase => 'Selokan tersumbat, genangan air, atau gorong-gorong rusak.',
+  ReportCategory.fasilitasUmum => 'Jembatan kecil, taman, halte, pos ronda, atau sarana warga rusak.',
+  ReportCategory.lainnya => 'Masalah lingkungan atau layanan umum lain yang belum tercantum.',
 };
 
 class LaporPage extends ConsumerStatefulWidget {
@@ -55,6 +61,7 @@ class LaporPage extends ConsumerStatefulWidget {
 }
 
 class _LaporPageState extends ConsumerState<LaporPage> {
+  final _kategoriLainnyaCtrl = TextEditingController();
   final _alamatCtrl = TextEditingController();
   final _deskripsiCtrl = TextEditingController();
   final _patokanCtrl = TextEditingController();
@@ -62,6 +69,7 @@ class _LaporPageState extends ConsumerState<LaporPage> {
 
   @override
   void dispose() {
+    _kategoriLainnyaCtrl.dispose();
     _alamatCtrl.dispose();
     _deskripsiCtrl.dispose();
     _patokanCtrl.dispose();
@@ -78,10 +86,15 @@ class _LaporPageState extends ConsumerState<LaporPage> {
         );
       }
     }
+    if (next.kategori != ReportCategory.lainnya &&
+        _kategoriLainnyaCtrl.text.isNotEmpty) {
+      _kategoriLainnyaCtrl.clear();
+    }
     if (prev != null &&
         prev.savedReport != null &&
         next.savedReport == null &&
         next.currentStep == 0) {
+      _kategoriLainnyaCtrl.clear();
       _alamatCtrl.clear();
       _deskripsiCtrl.clear();
       _patokanCtrl.clear();
@@ -117,6 +130,7 @@ class _LaporPageState extends ConsumerState<LaporPage> {
                 state: state,
                 controller: controller,
                 supportsDirectCamera: supportsDirectCamera,
+                kategoriLainnyaController: _kategoriLainnyaCtrl,
                 alamatController: _alamatCtrl,
                 deskripsiController: _deskripsiCtrl,
                 patokanController: _patokanCtrl,
@@ -506,6 +520,7 @@ class _ActiveStepCard extends StatelessWidget {
     required this.state,
     required this.controller,
     required this.supportsDirectCamera,
+    required this.kategoriLainnyaController,
     required this.alamatController,
     required this.deskripsiController,
     required this.patokanController,
@@ -514,6 +529,7 @@ class _ActiveStepCard extends StatelessWidget {
   final LaporFormState state;
   final LaporController controller;
   final bool supportsDirectCamera;
+  final TextEditingController kategoriLainnyaController;
   final TextEditingController alamatController;
   final TextEditingController deskripsiController;
   final TextEditingController patokanController;
@@ -547,6 +563,8 @@ class _ActiveStepCard extends StatelessWidget {
             0 => _StepKategori(
                 selected: state.kategori,
                 onSelect: controller.selectCategory,
+                kategoriLainnyaController: kategoriLainnyaController,
+                onKategoriLainnyaChanged: controller.updateKategoriLainnya,
               ),
             1 => _StepFoto(
                 state: state,
@@ -576,15 +594,23 @@ class _ActiveStepCard extends StatelessWidget {
 }
 
 class _StepKategori extends StatelessWidget {
-  const _StepKategori({required this.selected, required this.onSelect});
+  const _StepKategori({
+    required this.selected,
+    required this.onSelect,
+    required this.kategoriLainnyaController,
+    required this.onKategoriLainnyaChanged,
+  });
 
   final ReportCategory? selected;
   final void Function(ReportCategory) onSelect;
+  final TextEditingController kategoriLainnyaController;
+  final ValueChanged<String> onKategoriLainnyaChanged;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final category in ReportCategory.values) ...[
           if (category != ReportCategory.values.first)
@@ -647,6 +673,21 @@ class _StepKategori extends StatelessWidget {
               ),
             ),
           ),
+          if (category == ReportCategory.lainnya &&
+              selected == ReportCategory.lainnya) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: kategoriLainnyaController,
+              onChanged: onKategoriLainnyaChanged,
+              maxLength: 80,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'Jenis masalah lainnya (opsional)',
+                hintText: 'Tuliskan jenis masalah yang ingin diadukan',
+                prefixIcon: Icon(Icons.edit_note_rounded),
+              ),
+            ),
+          ],
         ],
       ],
     );
@@ -1193,8 +1234,9 @@ class _StepDeskripsi extends StatelessWidget {
           maxLines: 5,
           decoration: InputDecoration(
             labelText: 'Deskripsi singkat masalah',
-            hintText:
-                'Jelaskan kondisi kerusakan secara ringkas (minimal 10 karakter).',
+            hintText: state.kategori == ReportCategory.lainnya
+                ? 'Jelaskan jenis masalah dan kondisi di lapangan secara ringkas (minimal 10 karakter).'
+                : 'Jelaskan kondisi kerusakan secara ringkas (minimal 10 karakter).',
             alignLabelWithHint: true,
             errorText: tooShort
                 ? 'Deskripsi minimal 10 karakter.'
@@ -1243,7 +1285,10 @@ class _StepRingkasan extends StatelessWidget {
       children: [
         _SummaryRow(
           label: 'Kategori',
-          value: state.kategori?.label ?? '-',
+          value: state.kategori == ReportCategory.lainnya &&
+                  state.kategoriLainnya.trim().isNotEmpty
+              ? 'Lainnya — ${state.kategoriLainnya.trim()}'
+              : state.kategori?.label ?? '-',
         ),
         const SizedBox(height: 10),
         _SummaryRow(

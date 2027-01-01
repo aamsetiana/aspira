@@ -37,12 +37,16 @@ abstract final class StatusColors {
 /// Warna status aspirasi dasar.
 abstract final class AspirationStatusColors {
   static const Color ditinjau = Color(0xFF6B7280);
-  static const Color diterima = Color(0xFF16A34A);
+  static const Color diterima = Color(0xFF2563EB);
+  static const Color diproses = Color(0xFFEA580C);
+  static const Color selesai = Color(0xFF16A34A);
   static const Color belumDapatDilaksanakan = Color(0xFFDC2626);
 
   static Color forStatus(AspirationStatus status) => switch (status) {
     AspirationStatus.ditinjau => ditinjau,
     AspirationStatus.diterima => diterima,
+    AspirationStatus.diproses => diproses,
+    AspirationStatus.selesai => selesai,
     AspirationStatus.belumDapatDilaksanakan => belumDapatDilaksanakan,
   };
 }
@@ -185,7 +189,9 @@ class AspiraThemeTokens extends ThemeExtension<AspiraThemeTokens> {
   StatusPillColors statusForAspiration(AspirationStatus status) =>
       switch (status) {
         AspirationStatus.ditinjau => statusMenunggu,
-        AspirationStatus.diterima => statusSelesai,
+        AspirationStatus.diterima => statusDiverifikasi,
+        AspirationStatus.diproses => statusDiproses,
+        AspirationStatus.selesai => statusSelesai,
         AspirationStatus.belumDapatDilaksanakan => statusDitolak,
       };
 

@@ -13,7 +13,9 @@ import '../../../app/breakpoints.dart';
 import '../../../app/router.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../auth/data/auth_repository.dart';
 import '../data/report_repository.dart';
+import 'widgets/report_owner_actions.dart';
 import 'widgets/warga_glass_ui.dart';
 
 class LaporanSayaPage extends ConsumerStatefulWidget {
@@ -26,9 +28,31 @@ class LaporanSayaPage extends ConsumerStatefulWidget {
 class _LaporanSayaPageState extends ConsumerState<LaporanSayaPage> {
   ReportStatus? _filter;
 
+  Future<void> _onEditReport(Report report) async {
+    final updated = await showEditReportDialog(context, ref, report: report);
+    if (updated == null || !mounted) return;
+    ref.invalidate(reportDetailProvider(report.id));
+    ref.invalidate(reportsListProvider);
+    ref.invalidate(myReportsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Laporan berhasil diperbarui.')),
+    );
+  }
+
+  Future<void> _onDeleteReport(Report report) async {
+    final deleted = await showDeleteReportDialog(context, ref, report: report);
+    if (!deleted || !mounted) return;
+    ref.invalidate(reportsListProvider);
+    ref.invalidate(myReportsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Laporan berhasil dihapus.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final mineAsync = ref.watch(myReportsProvider);
+    final currentUserId = ref.watch(currentProfileProvider)?.id;
     final p = WargaPalette.of(context);
 
     return Scaffold(
@@ -217,7 +241,12 @@ class _LaporanSayaPageState extends ConsumerState<LaporanSayaPage> {
                             for (final r in filtered)
                               SizedBox(
                                 width: 380,
-                                child: _MyReportCard(report: r),
+                                child: _MyReportCard(
+                                  report: r,
+                                  currentUserId: currentUserId,
+                                  onEdit: () => _onEditReport(r),
+                                  onDelete: () => _onDeleteReport(r),
+                                ),
                               ),
                           ],
                         )
@@ -225,7 +254,12 @@ class _LaporanSayaPageState extends ConsumerState<LaporanSayaPage> {
                         for (final r in filtered)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: _MyReportCard(report: r),
+                            child: _MyReportCard(
+                              report: r,
+                              currentUserId: currentUserId,
+                              onEdit: () => _onEditReport(r),
+                              onDelete: () => _onDeleteReport(r),
+                            ),
                           ),
                     ],
                   );
@@ -339,70 +373,96 @@ class _StatusRingFilterRow extends StatelessWidget {
 }
 
 class _MyReportCard extends StatelessWidget {
-  const _MyReportCard({required this.report});
+  const _MyReportCard({
+    required this.report,
+    required this.currentUserId,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Report report;
+  final String? currentUserId;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final p = WargaPalette.of(context);
+    final canEdit = canCitizenEditReport(report, currentUserId);
+    final canDelete = canCitizenDeleteReport(report, currentUserId);
+
     return WargaGlassCard(
       padding: const EdgeInsets.all(14),
       borderRadius: 24,
       roseTint: report.status == ReportStatus.diproses,
       onTap: () => context.go(Routes.detailLaporan(report.id)),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: ReportPhotoImage(
-              report: report,
-              width: 76,
-              height: 76,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: ReportPhotoImage(
+                  report: report,
+                  width: 76,
+                  height: 76,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(child: StatusBadge(status: report.status)),
-                    const SizedBox(width: 8),
-                    if (report.kode != null)
-                      Text(
-                        report.kode!,
-                        style: TextStyle(
-                          color: p.textMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    Row(
+                      children: [
+                        Flexible(child: StatusBadge(status: report.status)),
+                        const SizedBox(width: 8),
+                        if (report.kode != null)
+                          Text(
+                            report.kode!,
+                            style: TextStyle(
+                              color: p.textMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      report.kategori.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${report.alamat ?? report.deskripsi} · '
+                      '${formatRelativeId(report.diperbaruiPada)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.textMuted, fontSize: 13),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  report.kategori.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: p.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${report.alamat ?? report.deskripsi} · '
-                  '${formatRelativeId(report.diperbaruiPada)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.textMuted, fontSize: 13),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+          if (canEdit || canDelete) ...[
+            const SizedBox(height: 12),
+            ReportOwnerActionRow(
+              canEdit: canEdit,
+              canDelete: canDelete,
+              compact: true,
+              onEdit: onEdit,
+              onDelete: onDelete,
+            ),
+          ],
         ],
       ),
     );

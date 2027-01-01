@@ -407,6 +407,8 @@ void main() {
           findsNothing,
         );
         expect(find.text('Selamat datang'), findsOneWidget);
+        expect(find.text('Masukkan email Anda'), findsOneWidget);
+        expect(find.text('nama@email.com'), findsNothing);
         expect(find.text('Lupa kata sandi?'), findsOneWidget);
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
         expect(find.text('Atau lanjutkan dengan'), findsOneWidget);

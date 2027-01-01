@@ -1,8 +1,9 @@
 // ============================================================================
-// ASPIRA — Kelola Aspirasi Admin (selaras FigCraft 04 · Layar Admin)
+// ASPIRA — Kelola Aspirasi Admin (Alur Bertahap 4 Langkah hingga Selesai)
 // ----------------------------------------------------------------------------
-// Layar lebar menampilkan tata letak 2 kolom master-detail dengan panel
-// tanggapan resmi inline; layar kompak memakai dialog kaca terpadu.
+// Layar lebar menampilkan tata letak 2 kolom master-detail dengan stepper
+// tahap, pilihan transisi sah, & riwayat status inline; layar kompak memakai
+// dialog kaca terpadu dengan alur yang sama.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +13,32 @@ import '../../../app/breakpoints.dart';
 import '../../../app/theme.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../reports/presentation/widgets/warga_glass_ui.dart'
+    show formatShortDateTimeId;
 import '../../aspirations/data/aspiration_repository.dart';
 import 'widgets/admin_ui.dart';
+
+String _responseFieldLabel(AspirationStatus? target) => switch (target) {
+  AspirationStatus.diterima => 'Tanggapan persetujuan (wajib)',
+  AspirationStatus.diproses => 'Catatan pelaksanaan (wajib)',
+  AspirationStatus.selesai => 'Catatan penyelesaian (wajib)',
+  AspirationStatus.belumDapatDilaksanakan =>
+    'Alasan belum dapat dilaksanakan (wajib)',
+  AspirationStatus.ditinjau || null => 'Catatan pembukaan kembali (opsional)',
+};
+
+String _responseFieldHint(AspirationStatus? target) => switch (target) {
+  AspirationStatus.diterima =>
+    'Jelaskan alasan persetujuan & rencana jadwal tindak lanjut',
+  AspirationStatus.diproses =>
+    'Tuliskan progres pelaksanaan usulan yang sedang berjalan',
+  AspirationStatus.selesai =>
+    'Tuliskan ringkasan hasil akhir setelah usulan selesai dilaksanakan',
+  AspirationStatus.belumDapatDilaksanakan =>
+    'Jelaskan kendala atau alasan mengapa usulan belum dapat dijalankan',
+  AspirationStatus.ditinjau || null =>
+    'Tambahkan catatan singkat saat membuka kembali evaluasi usulan',
+};
 
 class KelolaAspirasiPage extends ConsumerStatefulWidget {
   const KelolaAspirasiPage({super.key});
@@ -26,7 +51,8 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
   final _responseController = TextEditingController();
   AspirationStatus? _statusFilter;
   String? _selectedId;
-  AspirationStatus _draftStatus = AspirationStatus.ditinjau;
+  AspirationStatus? _selectedKnownStatus;
+  AspirationStatus? _draftStatus;
   bool _submitting = false;
   String? _inlineError;
 
@@ -40,6 +66,8 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
     if (items.isEmpty) {
       if (_selectedId != null) {
         _selectedId = null;
+        _selectedKnownStatus = null;
+        _draftStatus = null;
         _inlineError = null;
         _responseController.clear();
       }
@@ -47,27 +75,37 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
     }
     final match = items.where((a) => a.id == _selectedId).firstOrNull;
     final selected = match ?? items.first;
-    if (_selectedId != selected.id) {
+    final allowed = selected.status.allowedNextTransitions;
+    if (_selectedId != selected.id || _selectedKnownStatus != selected.status) {
       _selectedId = selected.id;
-      _draftStatus = selected.status;
-      _responseController.text = selected.tanggapan ?? '';
+      _selectedKnownStatus = selected.status;
+      _draftStatus = allowed.isEmpty ? null : allowed.first;
+      _responseController.clear();
       _inlineError = null;
     }
     return selected;
   }
 
   void _selectAspiration(Aspiration item) {
+    final allowed = item.status.allowedNextTransitions;
     setState(() {
       _selectedId = item.id;
-      _draftStatus = item.status;
-      _responseController.text = item.tanggapan ?? '';
+      _selectedKnownStatus = item.status;
+      _draftStatus = allowed.isEmpty ? null : allowed.first;
+      _responseController.clear();
       _inlineError = null;
     });
   }
 
   Future<void> _submitInline(Aspiration item) async {
+    final allowed = item.status.allowedNextTransitions;
+    final effectiveNext = allowed.contains(_draftStatus)
+        ? _draftStatus
+        : allowed.firstOrNull;
+    if (effectiveNext == null || _submitting) return;
+
     final text = _responseController.text.trim();
-    if (_draftStatus != AspirationStatus.ditinjau && text.isEmpty) {
+    if (effectiveNext != AspirationStatus.ditinjau && text.isEmpty) {
       setState(
         () => _inlineError = 'Tanggapan resmi wajib diisi untuk status ini.',
       );
@@ -83,7 +121,7 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
         .read(aspirationRepositoryProvider)
         .respondAspiration(
           aspirationId: item.id,
-          status: _draftStatus,
+          status: effectiveNext,
           tanggapan: text,
         );
 
@@ -91,7 +129,14 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
     setState(() => _submitting = false);
 
     result.when(
-      success: (_) {
+      success: (updated) {
+        final nextAllowed = updated.status.allowedNextTransitions;
+        setState(() {
+          _selectedKnownStatus = updated.status;
+          _draftStatus = nextAllowed.isEmpty ? null : nextAllowed.first;
+          _responseController.clear();
+          _inlineError = null;
+        });
         ref.invalidate(aspirationsListProvider(AspirationSort.terbaru));
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -141,10 +186,15 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
               ),
             ),
             data: (allItems) {
-              final unresponded = allItems
+              final inProgress = allItems
                   .where(
-                    (a) => a.tanggapan == null || a.tanggapan!.trim().isEmpty,
+                    (a) =>
+                        a.status == AspirationStatus.diterima ||
+                        a.status == AspirationStatus.diproses,
                   )
+                  .length;
+              final doneCount = allItems
+                  .where((a) => a.status == AspirationStatus.selesai)
                   .length;
               final items = _statusFilter == null
                   ? allItems
@@ -167,7 +217,7 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
                             AdminPageHeader(
                               title: 'Kelola aspirasi',
                               subtitle:
-                                  '${allItems.length} usulan warga · $unresponded belum ditanggapi',
+                                  '${allItems.length} usulan · $inProgress berjalan · $doneCount selesai',
                               compact: compactWindow,
                             ),
                             if (compactWindow) ...[
@@ -246,11 +296,11 @@ class _KelolaAspirasiPageState extends ConsumerState<KelolaAspirasiPage> {
                                     flex: 6,
                                     child: _InlineResponsePanel(
                                       item: selected,
-                                      status: _draftStatus,
+                                      selectedTarget: _draftStatus,
                                       controller: _responseController,
                                       submitting: _submitting,
                                       errorText: _inlineError,
-                                      onStatusChanged: (s) => setState(() {
+                                      onTargetChanged: (s) => setState(() {
                                         _draftStatus = s;
                                         _inlineError = null;
                                       }),
@@ -305,6 +355,9 @@ class _AspirationSelectableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
+    final stageHint = item.status.stageIndex >= 0
+        ? 'Tahap ${item.status.stageIndex + 1}/4'
+        : 'Ditunda';
     return AspiraGlassCard(
       roseTint: selected,
       borderRadius: 24,
@@ -321,7 +374,7 @@ class _AspirationSelectableCard extends StatelessWidget {
             children: [
               AspirationStatusBadge(status: item.status),
               Text(
-                '${item.jumlahDukungan} dukungan',
+                '$stageHint · ${item.jumlahDukungan} dukungan',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
@@ -355,29 +408,269 @@ class _AspirationSelectableCard extends StatelessWidget {
   }
 }
 
+class _AspirationStageOptionTile extends StatelessWidget {
+  const _AspirationStageOptionTile({
+    required this.status,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final AspirationStatus status;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final colors = tokens.statusForAspiration(status);
+    final stageBadge = status.stageIndex >= 0
+        ? 'Tahap ${status.stageIndex + 1}'
+        : 'Cabang';
+
+    return Material(
+      color: selected ? tokens.glassRose : tokens.glass,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? tokens.accent : tokens.glassBorder,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: enabled ? onTap : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.fg,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        status.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? tokens.textPrimary : colors.fg,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected ? tokens.accentContainer : colors.bg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: selected ? tokens.accent : colors.border,
+                        ),
+                      ),
+                      child: Text(
+                        stageBadge,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? tokens.onAccentContainer
+                              : colors.fg,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    if (selected) ...[
+                      const SizedBox(width: 4),
+                      Icon(Icons.check_rounded, size: 16, color: tokens.accent),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  status.nextStageGuidance,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AspirationTimelineSection extends StatelessWidget {
+  const _AspirationTimelineSection({required this.item});
+
+  final Aspiration item;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final entries = item.riwayatStatus;
+    final legacyReply = item.tanggapan?.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminSectionLabel(
+          entries.isEmpty
+              ? 'Riwayat tahap'
+              : 'Riwayat tahap (${entries.length})',
+        ),
+        const SizedBox(height: 10),
+        if (entries.isEmpty && (legacyReply == null || legacyReply.isEmpty))
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: tokens.glass,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: tokens.glassBorder),
+            ),
+            child: Text(
+              'Belum ada riwayat perubahan tahap untuk usulan ini.',
+              style: TextStyle(fontSize: 13, color: tokens.textMuted),
+            ),
+          )
+        else if (entries.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: tokens.glass,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: tokens.glassBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspirationStatusBadge(status: item.status),
+                const SizedBox(height: 6),
+                Text(
+                  legacyReply!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          for (var i = 0; i < entries.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == entries.length - 1 ? 0 : 8),
+              child: Builder(
+                builder: (context) {
+                  final entry = entries[i];
+                  final isLatest = i == entries.length - 1;
+                  final note = entry.catatan?.trim();
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isLatest ? tokens.glassRose : tokens.glass,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isLatest
+                            ? tokens.accent.withValues(alpha: 0.4)
+                            : tokens.glassBorder,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            AspirationStatusBadge(status: entry.status),
+                            Text(
+                              formatShortDateTimeId(entry.dibuatPada),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: tokens.textMuted,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (note != null && note.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            note,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+      ],
+    );
+  }
+}
+
 class _InlineResponsePanel extends StatelessWidget {
   const _InlineResponsePanel({
     required this.item,
-    required this.status,
+    required this.selectedTarget,
     required this.controller,
     required this.submitting,
     required this.errorText,
-    required this.onStatusChanged,
+    required this.onTargetChanged,
     required this.onSubmit,
   });
 
   final Aspiration item;
-  final AspirationStatus status;
+  final AspirationStatus? selectedTarget;
   final TextEditingController controller;
   final bool submitting;
   final String? errorText;
-  final ValueChanged<AspirationStatus> onStatusChanged;
+  final ValueChanged<AspirationStatus> onTargetChanged;
   final VoidCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final allowed = item.status.allowedNextTransitions;
+    final effectiveNext = allowed.contains(selectedTarget)
+        ? selectedTarget
+        : allowed.firstOrNull;
+    final isFinal = item.status.isFinal || allowed.isEmpty;
 
     return AspiraGlassCard(
       borderRadius: 28,
@@ -415,83 +708,136 @@ class _InlineResponsePanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in AspirationStatus.values)
-                AdminFilterPill(
-                  label: s.label,
-                  selected: status == s,
-                  dotColor: tokens.statusForAspiration(s).fg,
-                  onTap: () {
-                    if (!submitting) onStatusChanged(s);
-                  },
-                ),
-            ],
+          StatusStageStepper.aspiration(
+            currentStatus: item.status,
+            targetStatus: effectiveNext,
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: controller,
-            enabled: !submitting,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              hintText: 'Tuliskan tanggapan resmi dan perkiraan tindak lanjut',
+          if (isFinal) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: tokens.statusSelesai.bg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: tokens.statusSelesai.border),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.verified_rounded,
+                    size: 18,
+                    color: tokens.statusSelesai.fg,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Status Selesai bersifat final dan tidak dapat diubah lagi.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.statusSelesai.fg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                size: 16,
+          ] else ...[
+            const SizedBox(height: 16),
+            const AdminSectionLabel('Tahap berikutnya'),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final tileWidth = (constraints.maxWidth - 10) / 2;
+                final fullWidth = allowed.length == 1 || tileWidth < 180;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final s in allowed)
+                      SizedBox(
+                        width: fullWidth ? constraints.maxWidth : tileWidth,
+                        child: _AspirationStageOptionTile(
+                          status: s,
+                          selected: effectiveNext == s,
+                          enabled: !submitting,
+                          onTap: () => onTargetChanged(s),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _responseFieldLabel(effectiveNext),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: tokens.textMuted,
               ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Tanggapan wajib diisi saat status selain Ditinjau.',
-                  style: TextStyle(fontSize: 12, color: tokens.textMuted),
-                ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: controller,
+              enabled: !submitting,
+              maxLines: 4,
+              decoration: InputDecoration(
+                hintText: _responseFieldHint(effectiveNext),
+              ),
+            ),
+            if (errorText != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                errorText!,
+                style: TextStyle(fontSize: 13, color: scheme.error),
               ),
             ],
-          ),
-          if (errorText != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              errorText!,
-              style: TextStyle(fontSize: 13, color: scheme.error),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  effectiveNext == AspirationStatus.selesai
+                      ? 'Tahap akhir menuju Selesai'
+                      : 'Lanjut ke tahap berikutnya',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.textMuted,
+                  ),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                  ),
+                  onPressed: submitting ? null : onSubmit,
+                  icon: submitting
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: tokens.onAccent,
+                          ),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('Kirim tanggapan'),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 20),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              AspirationStatusBadge(status: status),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 52),
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                ),
-                onPressed: submitting ? null : onSubmit,
-                icon: submitting
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tokens.onAccent,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded, size: 18),
-                label: const Text('Kirim tanggapan'),
-              ),
-            ],
-          ),
+          Divider(height: 1, color: tokens.glassBorder),
+          const SizedBox(height: 16),
+          _AspirationTimelineSection(item: item),
         ],
       ),
     );
@@ -514,6 +860,14 @@ class _AspirationCompactCard extends StatelessWidget {
     final tokens = AspiraThemeTokens.of(context);
     final hasReply =
         item.tanggapan != null && item.tanggapan!.trim().isNotEmpty;
+    final stageHint = item.status.stageIndex >= 0
+        ? 'Tahap ${item.status.stageIndex + 1}/4'
+        : 'Ditunda';
+    final buttonLabel = item.status.isFinal
+        ? 'Lihat riwayat'
+        : (item.status == AspirationStatus.ditinjau && !hasReply
+              ? 'Tulis tanggapan'
+              : 'Lanjutkan tahap');
 
     return AspiraGlassCard(
       roseTint: highlight,
@@ -530,7 +884,7 @@ class _AspirationCompactCard extends StatelessWidget {
             children: [
               AspirationStatusBadge(status: item.status),
               Text(
-                '${item.jumlahDukungan} dukungan',
+                '$stageHint · ${item.jumlahDukungan} dukungan',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
@@ -575,7 +929,7 @@ class _AspirationCompactCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Tanggapan resmi',
+                    'Tanggapan resmi terakhir',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -606,7 +960,7 @@ class _AspirationCompactCard extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Center(
                   child: Text(
-                    hasReply ? 'Ubah tanggapan' : 'Tulis tanggapan',
+                    buttonLabel,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -635,18 +989,16 @@ class _TanggapiAspirasiDialog extends ConsumerStatefulWidget {
 
 class _TanggapiAspirasiDialogState
     extends ConsumerState<_TanggapiAspirasiDialog> {
-  late final TextEditingController _responseController;
-  late AspirationStatus _status;
+  final _responseController = TextEditingController();
+  late AspirationStatus? _selectedTarget;
   bool _submitting = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _status = widget.aspiration.status;
-    _responseController = TextEditingController(
-      text: widget.aspiration.tanggapan ?? '',
-    );
+    final allowed = widget.aspiration.status.allowedNextTransitions;
+    _selectedTarget = allowed.isEmpty ? null : allowed.first;
   }
 
   @override
@@ -656,8 +1008,14 @@ class _TanggapiAspirasiDialogState
   }
 
   Future<void> _submit() async {
+    final allowed = widget.aspiration.status.allowedNextTransitions;
+    final effectiveNext = allowed.contains(_selectedTarget)
+        ? _selectedTarget
+        : allowed.firstOrNull;
+    if (effectiveNext == null || _submitting) return;
+
     final text = _responseController.text.trim();
-    if (_status != AspirationStatus.ditinjau && text.isEmpty) {
+    if (effectiveNext != AspirationStatus.ditinjau && text.isEmpty) {
       setState(() => _error = 'Tanggapan resmi wajib diisi untuk status ini.');
       return;
     }
@@ -671,7 +1029,7 @@ class _TanggapiAspirasiDialogState
         .read(aspirationRepositoryProvider)
         .respondAspiration(
           aspirationId: widget.aspiration.id,
-          status: _status,
+          status: effectiveNext,
           tanggapan: text,
         );
 
@@ -688,17 +1046,22 @@ class _TanggapiAspirasiDialogState
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final allowed = widget.aspiration.status.allowedNextTransitions;
+    final effectiveNext = allowed.contains(_selectedTarget)
+        ? _selectedTarget
+        : allowed.firstOrNull;
+    final isFinal = widget.aspiration.status.isFinal || allowed.isEmpty;
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: const BoxConstraints(maxWidth: 460),
         child: Container(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: tokens.surfaceCard,
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(28),
             border: Border.all(color: tokens.glassBorder),
             boxShadow: [
               BoxShadow(
@@ -745,89 +1108,125 @@ class _TanggapiAspirasiDialogState
                     color: tokens.textMuted,
                   ),
                 ),
-                const SizedBox(height: 18),
-                const AdminSectionLabel('Pilih status aspirasi'),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final status in AspirationStatus.values)
-                      AdminFilterPill(
-                        label: status.label,
-                        selected: _status == status,
-                        dotColor: tokens.statusForAspiration(status).fg,
-                        onTap: () => setState(() {
-                          _status = status;
-                          _error = null;
-                        }),
+                const SizedBox(height: 14),
+                StatusStageStepper.aspiration(
+                  currentStatus: widget.aspiration.status,
+                  targetStatus: effectiveNext,
+                  compact: true,
+                ),
+                if (isFinal) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: tokens.statusSelesai.bg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: tokens.statusSelesai.border),
+                    ),
+                    child: Text(
+                      'Status Selesai bersifat final dan tidak dapat diubah lagi.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.statusSelesai.fg,
                       ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  _status == AspirationStatus.ditinjau
-                      ? 'Tanggapan resmi (opsional)'
-                      : 'Tanggapan resmi (wajib)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textMuted,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _responseController,
-                  enabled: !_submitting,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'Tuliskan tanggapan resmi untuk usulan warga ini',
+                  const SizedBox(height: 16),
+                  _AspirationTimelineSection(item: widget.aspiration),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      minimumSize: const Size(0, 52),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text('Tutup'),
                   ),
-                ),
-                if (_error != null) ...[
+                ] else ...[
+                  const SizedBox(height: 16),
+                  const AdminSectionLabel('Tahap berikutnya'),
                   const SizedBox(height: 10),
-                  Text(
-                    _error!,
-                    style: TextStyle(fontSize: 13, color: scheme.error),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          minimumSize: const Size(0, 52),
-                        ),
-                        onPressed: _submitting
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                        child: const Text('Batal'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          minimumSize: const Size(0, 52),
-                        ),
-                        onPressed: _submitting ? null : _submit,
-                        child: _submitting
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: tokens.onAccent,
-                                ),
-                              )
-                            : const Text('Simpan tanggapan'),
-                      ),
+                  for (var i = 0; i < allowed.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    _AspirationStageOptionTile(
+                      status: allowed[i],
+                      selected: effectiveNext == allowed[i],
+                      enabled: !_submitting,
+                      onTap: () => setState(() {
+                        _selectedTarget = allowed[i];
+                        _error = null;
+                      }),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 16),
+                  Text(
+                    _responseFieldLabel(effectiveNext),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _responseController,
+                    enabled: !_submitting,
+                    maxLines: 4,
+                    decoration: InputDecoration(
+                      hintText: _responseFieldHint(effectiveNext),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      style: TextStyle(fontSize: 13, color: scheme.error),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, 52),
+                          ),
+                          onPressed: _submitting
+                              ? null
+                              : () => Navigator.of(context).pop(false),
+                          child: const Text('Batal'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, 52),
+                          ),
+                          onPressed: _submitting ? null : _submit,
+                          child: _submitting
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: tokens.onAccent,
+                                  ),
+                                )
+                              : const Text('Simpan tanggapan'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Divider(height: 1, color: tokens.glassBorder),
+                  const SizedBox(height: 14),
+                  _AspirationTimelineSection(item: widget.aspiration),
+                ],
               ],
             ),
           ),

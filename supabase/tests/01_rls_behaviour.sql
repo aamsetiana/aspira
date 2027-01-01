@@ -437,3 +437,252 @@ select test.assert('Google OAuth aamsetiana27@gmail.com langsung mendapat nama d
       and nama = 'Aam Setiana'
       and peran = 'admin'
   ));
+
+-- ── Kategori laporan baru (drainase, fasilitas_umum, lainnya) ───────────────
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into reports (id, pelapor_id, kategori, deskripsi, latitude, longitude)
+values
+  ('33333333-3333-3333-3333-333333333301', '11111111-1111-1111-1111-111111111111',
+   'drainase', 'Saluran air tersumbat menyebabkan genangan saat hujan.', -6.9255, 107.7205),
+  ('33333333-3333-3333-3333-333333333302', '11111111-1111-1111-1111-111111111111',
+   'fasilitas_umum', 'Bangku taman dan atap halte rusak di jalur utama.', -6.9256, 107.7206),
+  ('33333333-3333-3333-3333-333333333303', '11111111-1111-1111-1111-111111111111',
+   'lainnya', 'Jenis masalah: Pohon tumbang\nDahan besar menghalangi akses gang.', -6.9257, 107.7207);
+
+select test.assert('Warga dapat membuat laporan kategori drainase, fasilitas_umum, dan lainnya',
+  (select count(*) from reports where id in (
+    '33333333-3333-3333-3333-333333333301',
+    '33333333-3333-3333-3333-333333333302',
+    '33333333-3333-3333-3333-333333333303'
+  )) = 3);
+
+select test.assert('aspira_reports_nearby menyaring kategori lainnya dengan benar',
+  (select count(*) from aspira_reports_nearby(-6.9257, 107.7207, 50, 'lainnya')) = 1
+  and not exists (
+    select 1 from aspira_reports_nearby(-6.9257, 107.7207, 50, 'lainnya')
+    where kategori <> 'lainnya'
+  ));
+
+reset role;
+
+-- ── Hak warga edit/hapus laporan & aspirasi sebelum diterima admin ──────────
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into reports (id, pelapor_id, kategori, deskripsi, latitude, longitude)
+values
+  ('44444444-4444-4444-4444-444444444401', '11111111-1111-1111-1111-111111111111',
+   'sampah', 'Laporan sementara yang masih menunggu verifikasi.', -6.9261, 107.7211),
+  ('44444444-4444-4444-4444-444444444402', '11111111-1111-1111-1111-111111111111',
+   'lampu_mati', 'Laporan yang akan segera diverifikasi admin.', -6.9262, 107.7212);
+
+select test.assert('warga bisa mengedit laporan sendiri selama status menunggu',
+  test.affected_rows($$
+    update reports
+    set kategori = 'fasilitas_umum',
+        deskripsi = 'Deskripsi diperbarui sebelum diterima admin.',
+        alamat = 'Jl. Baru No. 5'
+    where id = '44444444-4444-4444-4444-444444444401'
+  $$) = 1);
+
+select test.assert('warga bisa menghapus laporan sendiri selama status menunggu',
+  test.affected_rows($$
+    delete from reports where id = '44444444-4444-4444-4444-444444444401'
+  $$) = 1);
+
+-- Admin memverifikasi laporan kedua.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+select aspira_change_report_status('44444444-4444-4444-4444-444444444402', 'diverifikasi', 'Sudah diterima admin.');
+
+-- Warga tidak bisa mengedit maupun menghapus laporan yang sudah diverifikasi.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+select test.assert('warga TIDAK bisa edit/hapus laporan setelah diverifikasi admin',
+  test.affected_rows($$
+    update reports set deskripsi = 'Coba ubah setelah diterima'
+    where id = '44444444-4444-4444-4444-444444444402'
+  $$) = 0
+  and test.affected_rows($$
+    delete from reports where id = '44444444-4444-4444-4444-444444444402'
+  $$) = 0);
+
+-- Warga kedua tidak bisa menghapus laporan milik warga pertama walau menunggu.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+
+select test.assert('warga lain TIDAK bisa menghapus laporan menunggu milik warga pertama',
+  test.affected_rows($$
+    delete from reports where id = '33333333-3333-3333-3333-333333333301'
+  $$) = 0);
+
+-- Aspirasi: warga boleh edit judul/isi & hapus saat ditinjau, tetapi ditolak setelah diterima atau jika palsukan tanggapan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into aspirations (id, pembuat_id, judul, isi)
+values
+  ('55555555-5555-5555-5555-555555555501', '11111111-1111-1111-1111-111111111111',
+   'Usulan bangku taman awal', 'Rincian awal usulan bangku taman yang akan diubah dan dihapus.'),
+  ('55555555-5555-5555-5555-555555555502', '11111111-1111-1111-1111-111111111111',
+   'Usulan cermin tikungan', 'Usulan ini akan segera diterima oleh admin desa.');
+
+select test.assert('warga bisa edit dan hapus aspirasi sendiri selama ditinjau',
+  test.affected_rows($$
+    update aspirations
+    set judul = 'Usulan bangku taman revisi',
+        isi = 'Rincian usulan yang telah diperbarui oleh warga.'
+    where id = '55555555-5555-5555-5555-555555555501'
+  $$) = 1
+  and test.affected_rows($$
+    delete from aspirations where id = '55555555-5555-5555-5555-555555555501'
+  $$) = 1);
+
+select test.assert('warga TIDAK bisa memalsukan tanggapan aspirasi saat ditinjau',
+  test.expect_error($$
+    update aspirations set tanggapan = 'Tanggapan palsu warga'
+    where id = '55555555-5555-5555-5555-555555555502'
+  $$));
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+update aspirations set status = 'diterima', tanggapan = 'Diterima untuk dikerjakan.'
+where id = '55555555-5555-5555-5555-555555555502';
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+select test.assert('warga TIDAK bisa edit/hapus aspirasi setelah diterima admin',
+  test.affected_rows($$
+    update aspirations set judul = 'Coba ubah setelah diterima'
+    where id = '55555555-5555-5555-5555-555555555502'
+  $$) = 0
+  and test.affected_rows($$
+    delete from aspirations where id = '55555555-5555-5555-5555-555555555502'
+  $$) = 0);
+
+-- Foto bukti: warga boleh tambah/hapus saat laporan masih menunggu, ditolak setelah diverifikasi.
+insert into report_photos (id, report_id, jalur_file, jenis, urutan)
+values ('66666666-6666-6666-6666-666666666601', '33333333-3333-3333-3333-333333333301',
+        '33333333-3333-3333-3333-333333333301/bukti-awal.jpg', 'bukti', 0);
+
+select test.assert('warga bisa menambah dan menghapus foto bukti saat status menunggu',
+  exists (
+    select 1 from report_photos
+    where id = '66666666-6666-6666-6666-666666666601'
+  )
+  and test.affected_rows($$
+    delete from report_photos where id = '66666666-6666-6666-6666-666666666601'
+  $$) = 1);
+
+select test.assert('warga TIDAK bisa menambah atau menghapus foto bukti setelah diverifikasi admin',
+  test.expect_error($$
+    insert into report_photos (report_id, jalur_file, jenis, urutan)
+    values ('44444444-4444-4444-4444-444444444402',
+            '44444444-4444-4444-4444-444444444402/telat.jpg', 'bukti', 0)
+  $$)
+  and test.affected_rows($$
+    delete from report_photos where report_id = 'aaaaaaaa-0000-0000-0000-000000000001'
+  $$) = 0);
+
+reset role;
+
+-- ── 51..58 · Status aspirasi bertahap & riwayat append-only (0010) ──────────
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into aspirations (id, pembuat_id, judul, isi)
+values
+  ('77777777-7777-7777-7777-777777777701', '11111111-1111-1111-1111-111111111111',
+   'Perbaikan gazebo taman warga', 'Gazebo di area taman perlu pengecatan dan perbaikan atap.'),
+  ('77777777-7777-7777-7777-777777777702', '11111111-1111-1111-1111-111111111111',
+   'Pengadaan papan informasi RT', 'Usulan pemasangan papan informasi di poskamling RT 01.');
+
+select test.assert('warga TIDAK bisa menulis aspiration_status_history',
+  test.expect_error($$
+    insert into aspiration_status_history (aspiration_id, status, catatan)
+    values ('77777777-7777-7777-7777-777777777701', 'selesai', 'Palsu')
+  $$));
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+
+select test.assert('lompat status aspirasi ditinjau -> selesai ditolak',
+  test.expect_error($$
+    update aspirations set status = 'selesai', tanggapan = 'Lompat langsung selesai.'
+    where id = '77777777-7777-7777-7777-777777777701'
+  $$));
+
+select test.assert('lompat status aspirasi ditinjau -> diproses ditolak',
+  test.expect_error($$
+    update aspirations set status = 'diproses', tanggapan = 'Lompat langsung proses.'
+    where id = '77777777-7777-7777-7777-777777777701'
+  $$));
+
+select test.assert('transisi aspirasi tanpa tanggapan ditolak (ditinjau -> diterima)',
+  test.expect_error($$
+    update aspirations set status = 'diterima', tanggapan = ''
+    where id = '77777777-7777-7777-7777-777777777701'
+  $$));
+
+update aspirations set status = 'diterima', tanggapan = 'Usulan diterima untuk dijadwalkan.'
+where id = '77777777-7777-7777-7777-777777777701';
+
+update aspirations set status = 'diproses', tanggapan = 'Tim sedang memperbaiki atap gazebo.'
+where id = '77777777-7777-7777-7777-777777777701';
+
+update aspirations set status = 'selesai', tanggapan = 'Perbaikan gazebo selesai dilakukan.'
+where id = '77777777-7777-7777-7777-777777777701';
+
+select test.assert('alur bertahap penuh ditinjau -> diterima -> diproses -> selesai dan mencatat 3 riwayat',
+  (select status::text from aspirations
+    where id = '77777777-7777-7777-7777-777777777701') = 'selesai'
+  and (
+    select count(*) from aspiration_status_history
+    where aspiration_id = '77777777-7777-7777-7777-777777777701'
+  ) = 3);
+
+select test.assert('status selesai aspirasi bersifat final',
+  test.expect_error($$
+    update aspirations set status = 'ditinjau', tanggapan = 'Buka lagi.'
+    where id = '77777777-7777-7777-7777-777777777701'
+  $$));
+
+update aspirations set status = 'belum_dapat_dilaksanakan', tanggapan = 'Menunggu anggaran.'
+where id = '77777777-7777-7777-7777-777777777702';
+
+update aspirations set status = 'ditinjau', tanggapan = 'Dibuka kembali untuk evaluasi.'
+where id = '77777777-7777-7777-7777-777777777702';
+
+select test.assert('aspiration_status_history bersifat append-only',
+  test.affected_rows($$
+    update aspiration_status_history set catatan = 'Dimanipulasi'
+    where aspiration_id = '77777777-7777-7777-7777-777777777701'
+  $$) = 0
+  and test.affected_rows($$
+    delete from aspiration_status_history
+    where aspiration_id = '77777777-7777-7777-7777-777777777701'
+  $$) = 0);
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+select test.assert('cabang belum_dapat_dilaksanakan -> ditinjau mencatat riwayat dan memblokir hapus warga',
+  (select count(*) from aspiration_status_history
+    where aspiration_id = '77777777-7777-7777-7777-777777777702') = 2
+  and test.affected_rows($$
+    delete from aspirations where id = '77777777-7777-7777-7777-777777777702'
+  $$) = 0);
+
+reset role;

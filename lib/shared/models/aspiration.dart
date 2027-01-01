@@ -10,6 +10,22 @@ part 'aspiration.freezed.dart';
 part 'aspiration.g.dart';
 
 @freezed
+abstract class AspirationStatusHistoryEntry
+    with _$AspirationStatusHistoryEntry {
+  const factory AspirationStatusHistoryEntry({
+    required String id,
+    @JsonKey(name: 'aspiration_id') required String aspirationId,
+    required AspirationStatus status,
+    String? catatan,
+    @JsonKey(name: 'admin_id') String? adminId,
+    @JsonKey(name: 'dibuat_pada') required DateTime dibuatPada,
+  }) = _AspirationStatusHistoryEntry;
+
+  factory AspirationStatusHistoryEntry.fromJson(Map<String, Object?> json) =>
+      _$AspirationStatusHistoryEntryFromJson(json);
+}
+
+@freezed
 abstract class Aspiration with _$Aspiration {
   const factory Aspiration({
     required String id,
@@ -23,6 +39,8 @@ abstract class Aspiration with _$Aspiration {
     String? pembuatDisamarkan,
     @Default(0) int jumlahDukungan,
     @Default(false) bool didukungOlehSaya,
+    @Default(<AspirationStatusHistoryEntry>[])
+    List<AspirationStatusHistoryEntry> riwayatStatus,
   }) = _Aspiration;
 
   factory Aspiration.fromJson(Map<String, Object?> json) =>

@@ -16,6 +16,7 @@ class ReportDraft {
     required this.latitude,
     required this.longitude,
     required this.dibuatPada,
+    this.kategoriLainnya,
     this.alamat,
     this.patokan,
     this.fotoPaths = const [],
@@ -27,6 +28,7 @@ class ReportDraft {
   final double latitude;
   final double longitude;
   final DateTime dibuatPada;
+  final String? kategoriLainnya;
   final String? alamat;
   final String? patokan;
   final List<String> fotoPaths;

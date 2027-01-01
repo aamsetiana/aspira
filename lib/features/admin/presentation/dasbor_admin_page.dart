@@ -462,58 +462,73 @@ class _CategoryBarChartCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          const SizedBox(height: 16),
+          Column(
             children: [
               for (final cat in ReportCategory.values)
-                Expanded(
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: cat == ReportCategory.values.last ? 0 : 12,
+                  ),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '${counts[cat]}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.textPrimary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      Row(
+                        children: [
+                          Icon(
+                            adminCategoryIcon(cat),
+                            size: 16,
+                            color: tokens.accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              cat.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: tokens.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${counts[cat]}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Container(
-                        width: 40,
-                        height: 112,
+                        height: 8,
                         decoration: BoxDecoration(
                           color: tokens.surfaceVariant,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        alignment: Alignment.bottomCenter,
+                        alignment: Alignment.centerLeft,
                         child: AnimatedFractionallySizedBox(
                           duration: const Duration(milliseconds: 360),
                           curve: Curves.easeOutCubic,
-                          heightFactor: reports.isEmpty || counts[cat] == 0
+                          widthFactor: reports.isEmpty || counts[cat] == 0
                               ? 0.0
-                              : (counts[cat]! / maxCount).clamp(0.12, 1.0),
-                          widthFactor: 1.0,
+                              : (counts[cat]! / maxCount).clamp(0.08, 1.0),
+                          heightFactor: 1.0,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: tokens.accent,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(999),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        cat.shortLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: tokens.textMuted,
                         ),
                       ),
                     ],

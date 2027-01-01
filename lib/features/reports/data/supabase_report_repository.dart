@@ -88,6 +88,12 @@ abstract interface class ReportRemoteDataSource {
     required int urutan,
   });
 
+  /// Wajib mengembalikan baris terpilih (`.select('id, jalur_file')`) untuk
+  /// mendeteksi blokir senyap RLS sekaligus membersihkan file di Storage.
+  Future<List<Map<String, Object?>>> deleteReportPhotoRow(String photoId);
+
+  Future<void> removeStorageObjects(List<String> paths);
+
   Future<bool> hasUserSupportedReport({
     required String reportId,
     required String wargaId,
@@ -248,6 +254,26 @@ class SupabaseReportRemoteDataSource implements ReportRemoteDataSource {
       'jenis': jenis.dbValue,
       'urutan': urutan,
     });
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> deleteReportPhotoRow(
+    String photoId,
+  ) async {
+    final rows = await _client
+        .from('report_photos')
+        .delete()
+        .eq('id', photoId)
+        .select('id, jalur_file');
+    return [for (final row in rows) Map<String, Object?>.from(row)];
+  }
+
+  @override
+  Future<void> removeStorageObjects(List<String> paths) async {
+    if (paths.isEmpty) return;
+    await _client.storage
+        .from(SupabaseReportRepository.photoBucket)
+        .remove(paths);
   }
 
   @override
@@ -685,9 +711,13 @@ class SupabaseReportRepository implements ReportRepository {
     List<PhotoUploadItem> photos = const [],
   }) async {
     final cleanDesc = input.deskripsi.trim();
-    final patokan = input.patokan?.trim() ?? '';
-    final fullDesc =
-        patokan.isEmpty ? cleanDesc : '$cleanDesc\nPatokan: $patokan';
+    final fullDesc = formatReportDescription(
+      deskripsi: cleanDesc,
+      kategoriLainnya: input.kategori == ReportCategory.lainnya
+          ? input.kategoriLainnya
+          : null,
+      patokan: input.patokan,
+    );
 
     if (cleanDesc.length < 10) {
       return const Failure(
@@ -856,8 +886,11 @@ class SupabaseReportRepository implements ReportRepository {
   @override
   Future<Result<Report>> updateMyReport({
     required String reportId,
+    ReportCategory? kategori,
     required String deskripsi,
     String? alamat,
+    double? latitude,
+    double? longitude,
   }) async {
     final cleanDesc = deskripsi.trim();
     if (cleanDesc.length < 10) {
@@ -878,11 +911,26 @@ class SupabaseReportRepository implements ReportRepository {
         ),
       );
     }
+    if ((latitude != null || longitude != null) &&
+        (latitude == null ||
+            longitude == null ||
+            !isInsideSimulationArea(latitude, longitude))) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.validation,
+          message: 'Titik lokasi berada di luar batas wilayah layanan.',
+          code: '23514',
+        ),
+      );
+    }
 
     try {
       final values = <String, Object?>{
+        if (kategori != null) 'kategori': kategori.dbValue,
         'deskripsi': cleanDesc,
         if (alamat != null) 'alamat': alamat.trim().isEmpty ? null : alamat.trim(),
+        'latitude': ?latitude,
+        'longitude': ?longitude,
       };
       final updatedRows = await _remote.updateReportRow(reportId, values);
       if (updatedRows.isEmpty) {
@@ -903,8 +951,62 @@ class SupabaseReportRepository implements ReportRepository {
   }
 
   @override
+  Future<Result<Report>> deleteReportPhoto({
+    required String reportId,
+    required String photoId,
+  }) async {
+    try {
+      final deletedRows = await _remote.deleteReportPhotoRow(photoId);
+      if (deletedRows.isEmpty) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.forbidden,
+            code: 'rls_blocked',
+            message:
+                'Foto tidak dapat dihapus karena bukan milik Anda atau laporan sudah diterima admin.',
+          ),
+        );
+      }
+      final jalurPaths = [
+        for (final row in deletedRows)
+          if (row['jalur_file'] is String &&
+              (row['jalur_file'] as String).isNotEmpty)
+            row['jalur_file'] as String,
+      ];
+      if (jalurPaths.isNotEmpty) {
+        try {
+          await _remote.removeStorageObjects(jalurPaths);
+        } catch (_) {
+          // Pembersihan objek Storage bersifat best-effort setelah baris DB terhapus.
+        }
+      }
+      _notifyChanged();
+      return await getReportDetail(reportId);
+    } catch (error) {
+      return Failure(mapError(error));
+    }
+  }
+
+  @override
   Future<Result<void>> deleteReport(String reportId) async {
     try {
+      List<String> storagePaths = const [];
+      try {
+        final detail = await _remote.fetchReportById(reportId);
+        final rawPhotos = detail?['report_photos'];
+        if (rawPhotos is List) {
+          storagePaths = [
+            for (final item in rawPhotos)
+              if (item is Map &&
+                  item['jalur_file'] is String &&
+                  (item['jalur_file'] as String).isNotEmpty)
+                item['jalur_file'] as String,
+          ];
+        }
+      } catch (_) {
+        storagePaths = const [];
+      }
+
       final deletedRows = await _remote.deleteReportRow(reportId);
       if (deletedRows.isEmpty) {
         return const Failure(
@@ -912,9 +1014,16 @@ class SupabaseReportRepository implements ReportRepository {
             kind: ErrorKind.forbidden,
             code: 'rls_blocked',
             message:
-                'Anda tidak memiliki izin untuk menghapus laporan ini atau data tidak ditemukan.',
+                'Laporan tidak dapat dihapus karena bukan milik Anda atau sudah diterima admin.',
           ),
         );
+      }
+      if (storagePaths.isNotEmpty) {
+        try {
+          await _remote.removeStorageObjects(storagePaths);
+        } catch (_) {
+          // Pembersihan file Storage bersifat best-effort.
+        }
       }
       _notifyChanged();
       return const Success(null);

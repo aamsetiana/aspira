@@ -161,9 +161,11 @@ void main() {
           }
           expect(find.text('Total Laporan'), findsOneWidget);
           expect(find.text('Laporan per kategori'), findsOneWidget);
+          expect(find.text('Saluran & Drainase'), findsOneWidget);
+          expect(find.text('Fasilitas Umum'), findsOneWidget);
+          expect(find.text('Lainnya'), findsOneWidget);
           expect(find.text('Distribusi status'), findsOneWidget);
           expect(find.text('Laporan terbaru'), findsOneWidget);
-          expect(find.textContaining('Drainase'), findsNothing);
           expect(find.textContaining('Agus Pratama'), findsNothing);
           expect(find.textContaining('demo'), findsNothing);
           expect(find.textContaining('@lesmanafadel'), findsNothing);
@@ -420,6 +422,8 @@ void main() {
     await tester.tap(find.text('Buka Modal'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Alur penanganan'), findsOneWidget);
+    expect(find.text('Tahap 4 / 4 · Tuntas'), findsOneWidget);
     expect(
       find.text('Status Selesai bersifat final dan tidak dapat diubah lagi.'),
       findsOneWidget,
@@ -427,7 +431,54 @@ void main() {
     expect(find.text('Simpan status'), findsNothing);
   });
 
-  testWidgets('KelolaAspirasiPage panel inline desktop dapat kirim tanggapan', (
+  testWidgets('showUbahStatusDialog menampilkan stepper cabang untuk laporan Ditolak', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(800, 900));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoAdmin,
+    );
+    final reportRepo = InMemoryReportRepository();
+    final aspirationRepo = InMemoryAspirationRepository();
+    addTearDown(authRepo.dispose);
+    addTearDown(reportRepo.dispose);
+    addTearDown(aspirationRepo.dispose);
+
+    await reportRepo.changeStatus(
+      reportId: 'rep-0148',
+      nextStatus: ReportStatus.ditolak,
+      adminId: 'demo-admin-1',
+      catatan: 'Lokasi berada di luar kewenangan.',
+    );
+    final rejected = (await reportRepo.getReportDetail('rep-0148')).dataOrNull!;
+
+    await tester.pumpWidget(
+      _wrapAdmin(
+        Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => showUbahStatusDialog(context, report: rejected),
+              child: const Text('Buka Ditolak'),
+            ),
+          ),
+        ),
+        authRepo: authRepo,
+        reportRepo: reportRepo,
+        aspirationRepo: aspirationRepo,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Buka Ditolak'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alur penanganan'), findsOneWidget);
+    expect(find.text('Perlu dibuka ulang'), findsOneWidget);
+    expect(find.text('Buka kembali untuk ditinjau ulang'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('KelolaAspirasiPage panel inline desktop dapat menjalankan alur bertahap hingga Selesai', (
     tester,
   ) async {
     _setViewport(tester, const Size(1280, 800));
@@ -456,21 +507,60 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('TANGGAPAN RESMI PETUGAS'), findsOneWidget);
+    expect(find.text('Tahap 1 / 4'), findsOneWidget);
 
+    // Tahap 1 -> 2: Ditinjau -> Diterima
     await tester.tap(find.text('Diterima').last);
     await tester.pumpAndSettle();
-
     await tester.enterText(
       find.byType(TextFormField),
       'Usulan diterima dan masuk anggaran triwulan berikutnya.',
     );
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
     await tester.tap(find.text('Kirim tanggapan'));
     await tester.pumpAndSettle();
+    expect(find.text('Tahap 2 / 4'), findsOneWidget);
 
+    // Tahap 2 -> 3: Diterima -> Diproses
+    await tester.ensureVisible(find.byType(TextFormField));
+    await tester.enterText(
+      find.byType(TextFormField),
+      'Tim pengadaan mulai menyiapkan tempat sampah pilah.',
+    );
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
+    await tester.tap(find.text('Kirim tanggapan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tahap 3 / 4'), findsOneWidget);
+
+    // Tahap 3 -> 4: Diproses -> Selesai (final)
+    await tester.ensureVisible(find.byType(TextFormField));
+    await tester.enterText(
+      find.byType(TextFormField),
+      'Tiga titik tempat sampah pilah telah terpasang di RW 04.',
+    );
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
+    await tester.tap(find.text('Kirim tanggapan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tahap 4 / 4 · Tuntas'), findsOneWidget);
     expect(
-      find.text('Tanggapan aspirasi berhasil disimpan.'),
+      find.text('Status Selesai bersifat final dan tidak dapat diubah lagi.'),
       findsOneWidget,
     );
+    expect(find.text('RIWAYAT TAHAP (3)'), findsOneWidget);
+    expect(find.text('Kirim tanggapan'), findsNothing);
+
+    // Uji cabang Belum Dapat Dilaksanakan -> Ditinjau (buka kembali)
+    await tester.ensureVisible(
+      find.text('Pemasangan cermin cembung di pertigaan gang'),
+    );
+    await tester.tap(find.text('Pemasangan cermin cembung di pertigaan gang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Perlu dibuka ulang'), findsOneWidget);
+    await tester.ensureVisible(find.text('Kirim tanggapan'));
+    await tester.tap(find.text('Kirim tanggapan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tahap 1 / 4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('KelolaAspirasiPage compact 360×800 dapat menanggapi lewat dialog', (
@@ -508,7 +598,7 @@ void main() {
       find.descendant(
         of: find.byType(Dialog),
         matching: find.text('Diterima'),
-      ),
+      ).last,
     );
     await tester.pumpAndSettle();
 
@@ -519,6 +609,7 @@ void main() {
       ),
       'Usulan masuk jadwal musrenbang desa.',
     );
+    await tester.ensureVisible(find.text('Simpan tanggapan'));
     await tester.tap(find.text('Simpan tanggapan'));
     await tester.pumpAndSettle();
 

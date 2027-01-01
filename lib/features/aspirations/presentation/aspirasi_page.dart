@@ -26,6 +26,15 @@ enum _AspirationTab {
   final String label;
 }
 
+/// Warga boleh mengedit/menghapus aspirasi miliknya sendiri selama masih
+/// `Ditinjau` dan belum memiliki riwayat perubahan tahap dari admin.
+bool canCitizenManageAspiration(Aspiration item, String? currentUserId) {
+  return currentUserId != null &&
+      item.pembuatId == currentUserId &&
+      item.status == AspirationStatus.ditinjau &&
+      item.riwayatStatus.isEmpty;
+}
+
 class AspirasiPage extends ConsumerStatefulWidget {
   const AspirasiPage({super.key});
 
@@ -67,8 +76,36 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
     );
   }
 
+  Future<void> _onEditAspiration(Aspiration item) async {
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (_) => _EditAspirationSheet(item: item),
+    );
+    if (updated == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aspirasi berhasil diperbarui.')),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteAspiration(Aspiration item) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteAspirationDialog(item: item),
+    );
+    if (deleted == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aspirasi berhasil dihapus.')),
+      );
+    }
+  }
+
   void _openDetailSheet(Aspiration item) {
     final p = WargaPalette.of(context);
+    final currentUserId = ref.read(currentProfileProvider)?.id;
+    final canManage = canCitizenManageAspiration(item, currentUserId);
+    final destructiveColor = Theme.of(context).colorScheme.error;
+
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -79,106 +116,221 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
         ),
         child: Padding(
           padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(child: AspirationStatusBadge(status: item.status)),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: p.glass,
-                    shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Icon(
-                          Icons.close_rounded,
-                          color: p.textPrimary,
-                          size: 20,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(child: AspirationStatusBadge(status: item.status)),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: p.glass,
+                      shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => Navigator.of(ctx).pop(),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: p.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                item.judul,
-                style: TextStyle(
-                  color: p.textPrimary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${item.pembuatDisamarkan ?? 'Warga'} · '
-                '${item.jumlahDukungan} dukungan',
-                style: TextStyle(color: p.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                item.isi,
-                style: TextStyle(
-                  color: p.textPrimary,
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-              ),
-              if (item.tanggapan != null &&
-                  item.tanggapan!.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Divider(height: 1, color: p.glassBorder),
                 const SizedBox(height: 14),
                 Text(
-                  'TANGGAPAN DESA CANTILAN',
+                  item.judul,
                   style: TextStyle(
-                    color: p.accent,
-                    fontSize: 11,
+                    color: p.textPrimary,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  item.tanggapan!,
+                  '${item.pembuatDisamarkan ?? 'Warga'} · '
+                  '${item.jumlahDukungan} dukungan',
+                  style: TextStyle(color: p.textMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  item.isi,
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 14,
-                    height: 1.45,
+                    height: 1.5,
                   ),
                 ),
+                const SizedBox(height: 16),
+                StatusStageStepper.aspiration(
+                  currentStatus: item.status,
+                  compact: true,
+                ),
+                if (item.riwayatStatus.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: p.glassBorder),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Riwayat tindak lanjut',
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (var i = 0; i < item.riwayatStatus.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: i == item.riwayatStatus.length - 1 ? 0 : 8,
+                      ),
+                      child: Builder(
+                        builder: (context) {
+                          final entry = item.riwayatStatus[i];
+                          final note = entry.catatan?.trim();
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: p.glass,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: p.glassBorder),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    AspirationStatusBadge(status: entry.status),
+                                    Text(
+                                      formatShortDateTimeId(entry.dibuatPada),
+                                      style: TextStyle(
+                                        color: p.textMuted,
+                                        fontSize: 12,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (note != null && note.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    note,
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ] else if (item.tanggapan != null &&
+                    item.tanggapan!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: p.glassBorder),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Tanggapan Desa Cantilan',
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.tanggapan!,
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 14,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: p.onAccent,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _onToggleSupport(item);
+                  },
+                  icon: Icon(
+                    item.didukungOlehSaya
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                  ),
+                  label: Text(
+                    item.didukungOlehSaya
+                        ? 'Didukung (${item.jumlahDukungan})'
+                        : 'Dukung usulan (${item.jumlahDukungan})',
+                  ),
+                ),
+                if (canManage) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            foregroundColor: p.textPrimary,
+                            side: BorderSide(color: p.glassBorder),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _onEditAspiration(item);
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            foregroundColor: destructiveColor,
+                            side: BorderSide(
+                              color: destructiveColor.withValues(alpha: 0.42),
+                            ),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _confirmDeleteAspiration(item);
+                          },
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                          label: const Text('Hapus'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: p.accent,
-                  foregroundColor: p.onAccent,
-                  minimumSize: const Size.fromHeight(52),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _onToggleSupport(item);
-                },
-                icon: Icon(
-                  item.didukungOlehSaya
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                ),
-                label: Text(
-                  item.didukungOlehSaya
-                      ? 'Didukung (${item.jumlahDukungan})'
-                      : 'Dukung usulan (${item.jumlahDukungan})',
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -264,6 +416,7 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
   Widget build(BuildContext context) {
     final listAsync = ref.watch(aspirationsListProvider(_repoSort));
     final allAsync = ref.watch(aspirationsListProvider(AspirationSort.terbaru));
+    final currentUserId = ref.watch(currentProfileProvider)?.id;
     final p = WargaPalette.of(context);
 
     return Scaffold(
@@ -414,8 +567,14 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
                               width: 390,
                               child: _AspirationCard(
                                 item: item,
+                                canManage: canCitizenManageAspiration(
+                                  item,
+                                  currentUserId,
+                                ),
                                 onToggleSupport: () => _onToggleSupport(item),
                                 onOpenDetail: () => _openDetailSheet(item),
+                                onEdit: () => _onEditAspiration(item),
+                                onDelete: () => _confirmDeleteAspiration(item),
                               ),
                             ),
                         ],
@@ -426,8 +585,14 @@ class _AspirasiPageState extends ConsumerState<AspirasiPage> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _AspirationCard(
                             item: item,
+                            canManage: canCitizenManageAspiration(
+                              item,
+                              currentUserId,
+                            ),
                             onToggleSupport: () => _onToggleSupport(item),
                             onOpenDetail: () => _openDetailSheet(item),
+                            onEdit: () => _onEditAspiration(item),
+                            onDelete: () => _confirmDeleteAspiration(item),
                           ),
                         ),
                     const SizedBox(height: 4),
@@ -462,7 +627,7 @@ class _SortRingRow extends StatelessWidget {
     _AspirationTab.ditinjau =>
       allItems.where((a) => a.status == AspirationStatus.ditinjau).length,
     _AspirationTab.selesai =>
-      allItems.where((a) => a.status != AspirationStatus.ditinjau).length,
+      allItems.where((a) => a.status == AspirationStatus.selesai).length,
   };
 
   @override
@@ -530,16 +695,24 @@ class _SortRingRow extends StatelessWidget {
 class _AspirationCard extends StatelessWidget {
   const _AspirationCard({
     required this.item,
+    required this.canManage,
     required this.onToggleSupport,
     required this.onOpenDetail,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final Aspiration item;
+  final bool canManage;
   final VoidCallback onToggleSupport;
   final VoidCallback onOpenDetail;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   IconData get _icon => switch (item.status) {
     AspirationStatus.diterima => Icons.edit_road_rounded,
+    AspirationStatus.diproses => Icons.sync_rounded,
+    AspirationStatus.selesai => Icons.task_alt_rounded,
     AspirationStatus.ditinjau => Icons.lightbulb_outline_rounded,
     AspirationStatus.belumDapatDilaksanakan => Icons.description_outlined,
   };
@@ -548,7 +721,10 @@ class _AspirationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = WargaPalette.of(context);
     final highlighted =
-        item.didukungOlehSaya || item.status == AspirationStatus.diterima;
+        item.didukungOlehSaya ||
+        item.status == AspirationStatus.diterima ||
+        item.status == AspirationStatus.diproses ||
+        item.status == AspirationStatus.selesai;
 
     return WargaGlassCard(
       padding: const EdgeInsets.all(16),
@@ -662,6 +838,49 @@ class _AspirationCard extends StatelessWidget {
               Icon(Icons.chevron_right_rounded, color: p.textPrimary, size: 18),
             ],
           ),
+          if (canManage) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      foregroundColor: p.textPrimary,
+                      backgroundColor: p.glass,
+                      side: BorderSide(color: p.glassBorder),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Edit'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                      backgroundColor: p.glass,
+                      side: BorderSide(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .error
+                            .withValues(alpha: 0.42),
+                      ),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('Hapus'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -909,6 +1128,293 @@ class _CreateAspirationSheetState
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EditAspirationSheet extends ConsumerStatefulWidget {
+  const _EditAspirationSheet({required this.item});
+
+  final Aspiration item;
+
+  @override
+  ConsumerState<_EditAspirationSheet> createState() =>
+      _EditAspirationSheetState();
+}
+
+class _EditAspirationSheetState extends ConsumerState<_EditAspirationSheet> {
+  late final TextEditingController _judulCtrl;
+  late final TextEditingController _isiCtrl;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _judulCtrl = TextEditingController(text: widget.item.judul);
+    _isiCtrl = TextEditingController(text: widget.item.isi);
+  }
+
+  @override
+  void dispose() {
+    _judulCtrl.dispose();
+    _isiCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final result = await ref
+        .read(aspirationRepositoryProvider)
+        .updateMyAspiration(
+          aspirationId: widget.item.id,
+          judul: _judulCtrl.text,
+          isi: _isiCtrl.text,
+        );
+
+    if (!mounted) return;
+    result.when(
+      success: (_) => Navigator.of(context).pop(true),
+      failure: (err) => setState(() {
+        _saving = false;
+        _error = err.message;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide(color: p.glassBorder),
+    );
+
+    return Dialog(
+      backgroundColor: p.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Edit aspirasi',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Material(
+                      color: p.glass,
+                      shape: CircleBorder(side: BorderSide(color: p.glassBorder)),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap:
+                            _saving ? null : () => Navigator.of(context).pop(false),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: p.textPrimary,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Perubahan dapat dilakukan selama aspirasi masih berstatus Ditinjau.',
+                  style: TextStyle(color: p.textMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _judulCtrl,
+                  enabled: !_saving,
+                  maxLength: 150,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: 'Judul usulan',
+                    filled: true,
+                    fillColor: p.glass,
+                    enabledBorder: inputBorder,
+                    focusedBorder: inputBorder.copyWith(
+                      borderSide: BorderSide(color: p.accent, width: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _isiCtrl,
+                  enabled: !_saving,
+                  maxLines: 4,
+                  maxLength: 2000,
+                  decoration: InputDecoration(
+                    labelText: 'Rincian usulan',
+                    filled: true,
+                    fillColor: p.glass,
+                    enabledBorder: inputBorder,
+                    focusedBorder: inputBorder.copyWith(
+                      borderSide: BorderSide(color: p.accent, width: 1.5),
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          shape: const StadiumBorder(),
+                          side: BorderSide(color: p.glassBorder),
+                          foregroundColor: p.textPrimary,
+                        ),
+                        onPressed:
+                            _saving ? null : () => Navigator.of(context).pop(false),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: p.accent,
+                          foregroundColor: p.onAccent,
+                          minimumSize: const Size.fromHeight(48),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: _saving ? null : _save,
+                        child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteAspirationDialog extends ConsumerStatefulWidget {
+  const _DeleteAspirationDialog({required this.item});
+
+  final Aspiration item;
+
+  @override
+  ConsumerState<_DeleteAspirationDialog> createState() =>
+      _DeleteAspirationDialogState();
+}
+
+class _DeleteAspirationDialogState
+    extends ConsumerState<_DeleteAspirationDialog> {
+  bool _deleting = false;
+  String? _error;
+
+  Future<void> _confirm() async {
+    if (_deleting) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+
+    final result = await ref
+        .read(aspirationRepositoryProvider)
+        .deleteAspiration(widget.item.id);
+
+    if (!mounted) return;
+    result.when(
+      success: (_) => Navigator.of(context).pop(true),
+      failure: (err) => setState(() {
+        _deleting = false;
+        _error = err.message;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WargaPalette.of(context);
+    final destructiveColor = Theme.of(context).colorScheme.error;
+
+    return AlertDialog(
+      backgroundColor: p.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      title: const Text('Hapus aspirasi ini?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Aspirasi yang masih ditinjau dapat dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
+            style: TextStyle(color: p.textMuted, fontSize: 14, height: 1.45),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(
+                color: destructiveColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _deleting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: destructiveColor,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(88, 48),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: _deleting ? null : _confirm,
+          child: Text(_deleting ? 'Menghapus...' : 'Hapus'),
+        ),
+      ],
     );
   }
 }

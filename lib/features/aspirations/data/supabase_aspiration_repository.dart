@@ -35,6 +35,9 @@ abstract interface class AspirationRemoteDataSource {
     Map<String, Object?> values,
   );
 
+  /// Wajib memakai `.select('id')` untuk mendeteksi blokir senyap RLS.
+  Future<List<Map<String, Object?>>> deleteAspirationRow(String aspirationId);
+
   Future<bool> hasUserSupportedAspiration({
     required String aspirationId,
     required String wargaId,
@@ -49,6 +52,11 @@ abstract interface class AspirationRemoteDataSource {
   Future<List<Map<String, Object?>>> deleteAspirationSupport({
     required String aspirationId,
     required String wargaId,
+  });
+
+  /// Riwayat perubahan status aspirasi (fallback kosong jika migrasi belum aktif).
+  Future<List<Map<String, Object?>>> fetchAspirationHistories({
+    String? aspirationId,
   });
 
   Stream<void> watchChanges();
@@ -115,6 +123,18 @@ class SupabaseAspirationRemoteDataSource
   }
 
   @override
+  Future<List<Map<String, Object?>>> deleteAspirationRow(
+    String aspirationId,
+  ) async {
+    final rows = await _client
+        .from('aspirations')
+        .delete()
+        .eq('id', aspirationId)
+        .select('id');
+    return [for (final row in rows) Map<String, Object?>.from(row)];
+  }
+
+  @override
   Future<bool> hasUserSupportedAspiration({
     required String aspirationId,
     required String wargaId,
@@ -154,6 +174,24 @@ class SupabaseAspirationRemoteDataSource
   }
 
   @override
+  Future<List<Map<String, Object?>>> fetchAspirationHistories({
+    String? aspirationId,
+  }) async {
+    try {
+      var query = _client
+          .from('aspiration_status_history')
+          .select('id, aspiration_id, status, catatan, admin_id, dibuat_pada');
+      if (aspirationId != null) {
+        query = query.eq('aspiration_id', aspirationId);
+      }
+      final rows = await query.order('dibuat_pada', ascending: true);
+      return [for (final row in rows) Map<String, Object?>.from(row)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
   Stream<void> watchChanges() {
     late StreamController<void> controller;
     RealtimeChannel? channel;
@@ -176,6 +214,12 @@ class SupabaseAspirationRemoteDataSource
                 event: PostgresChangeEvent.all,
                 schema: 'public',
                 table: 'aspiration_supports',
+                callback: notify,
+              )
+              .onPostgresChanges(
+                event: PostgresChangeEvent.all,
+                schema: 'public',
+                table: 'aspiration_status_history',
                 callback: notify,
               )
               .subscribe();
@@ -224,7 +268,10 @@ class SupabaseAspirationRepository implements AspirationRepository {
     if (!_refreshController.isClosed) _refreshController.add(null);
   }
 
-  Aspiration _mapAspirationRow(Map<String, Object?> row) {
+  Aspiration _mapAspirationRow(
+    Map<String, Object?> row, {
+    List<Map<String, Object?>> historyRows = const [],
+  }) {
     final pembuatObj = row['pembuat'];
     final pembuatNama =
         pembuatObj is Map ? pembuatObj['nama'] as String? : null;
@@ -242,6 +289,10 @@ class SupabaseAspirationRepository implements AspirationRepository {
       }
     }
 
+    final sortedHistory = [
+      for (final h in historyRows) AspirationStatusHistoryEntry.fromJson(h),
+    ]..sort((a, b) => a.dibuatPada.compareTo(b.dibuatPada));
+
     return Aspiration.fromJson({
       'id': row['id'],
       'pembuat_id': row['pembuat_id'],
@@ -254,7 +305,7 @@ class SupabaseAspirationRepository implements AspirationRepository {
       'pembuatDisamarkan': maskDisplayName(pembuatNama),
       'jumlahDukungan': jumlahDukungan,
       'didukungOlehSaya': didukungOlehSaya,
-    });
+    }).copyWith(riwayatStatus: sortedHistory);
   }
 
   List<Aspiration> _sort(List<Aspiration> items, AspirationSort sort) {
@@ -270,7 +321,7 @@ class SupabaseAspirationRepository implements AspirationRepository {
         });
       case AspirationSort.selesai:
         return list
-            .where((a) => a.status != AspirationStatus.ditinjau)
+            .where((a) => a.status == AspirationStatus.selesai)
             .toList()
           ..sort((a, b) => b.diperbaruiPada.compareTo(a.diperbaruiPada));
     }
@@ -279,7 +330,20 @@ class SupabaseAspirationRepository implements AspirationRepository {
 
   Future<List<Aspiration>> _fetchSorted(AspirationSort sort) async {
     final rows = await _remote.fetchAspirations();
-    final mapped = [for (final row in rows) _mapAspirationRow(row)];
+    final histories = await _remote.fetchAspirationHistories();
+    final grouped = <String, List<Map<String, Object?>>>{};
+    for (final h in histories) {
+      final id = h['aspiration_id'] as String?;
+      if (id == null) continue;
+      (grouped[id] ??= []).add(h);
+    }
+    final mapped = [
+      for (final row in rows)
+        _mapAspirationRow(
+          row,
+          historyRows: grouped[row['id'] as String?] ?? const [],
+        ),
+    ];
     return _sort(mapped, sort);
   }
 
@@ -294,7 +358,10 @@ class SupabaseAspirationRepository implements AspirationRepository {
         ),
       );
     }
-    return Success(_mapAspirationRow(row));
+    final histories = await _remote.fetchAspirationHistories(
+      aspirationId: aspirationId,
+    );
+    return Success(_mapAspirationRow(row, historyRows: histories));
   }
 
   @override
@@ -437,6 +504,27 @@ class SupabaseAspirationRepository implements AspirationRepository {
   }
 
   @override
+  Future<Result<void>> deleteAspiration(String aspirationId) async {
+    try {
+      final deletedRows = await _remote.deleteAspirationRow(aspirationId);
+      if (deletedRows.isEmpty) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.forbidden,
+            code: 'rls_blocked',
+            message:
+                'Aspirasi tidak dapat dihapus karena bukan milik Anda atau sudah ditanggapi admin.',
+          ),
+        );
+      }
+      _notifyChanged();
+      return const Success(null);
+    } catch (error) {
+      return Failure(mapError(error));
+    }
+  }
+
+  @override
   Future<Result<Aspiration>> toggleSupport({
     required String aspirationId,
     required String wargaId,
@@ -505,6 +593,43 @@ class SupabaseAspirationRepository implements AspirationRepository {
     }
 
     try {
+      final currentRow = await _remote.fetchAspirationById(aspirationId);
+      if (currentRow == null) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.notFound,
+            message: 'Aspirasi tidak ditemukan.',
+            code: 'P0002',
+          ),
+        );
+      }
+      final current = _mapAspirationRow(currentRow);
+      if (current.status.isFinal) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: '23514',
+            message:
+                'Status Selesai bersifat final dan tidak dapat diubah lagi.',
+          ),
+        );
+      }
+      if (status != current.status &&
+          !current.status.allowedNextTransitions.contains(status)) {
+        final options = current.status.allowedNextTransitions
+            .map((s) => s.label)
+            .join(' atau ');
+        return Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: '23514',
+            message:
+                'Perubahan status aspirasi harus bertahap: '
+                '${current.status.label} → $options.',
+          ),
+        );
+      }
+
       final updatedRows = await _remote.updateAspirationRow(aspirationId, {
         'status': status.dbValue,
         'tanggapan': cleanTanggapan.isEmpty ? null : cleanTanggapan,

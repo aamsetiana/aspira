@@ -301,6 +301,75 @@ void main() {
     expect(find.text('Laporan Terkirim'), findsOneWidget);
   });
 
+  testWidgets('Alur kategori Lainnya menyimpan jenis masalah kustom', (
+    tester,
+  ) async {
+    await setViewport(tester, const Size(360, 800));
+    final camera = _FakeCameraService();
+    final location = _FakeLocationService();
+    final connectivity = _FakeConnectivityService();
+    final reports = _SpyReportRepository();
+    final drafts = InMemoryDraftRepository();
+
+    await tester.pumpWidget(
+      _wrapLapor(
+        viewport: const Size(360, 800),
+        camera: camera,
+        location: location,
+        connectivity: connectivity,
+        reports: reports,
+        drafts: drafts,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Langkah 1: Pilih Lainnya & isi jenis masalah opsional
+    await tapVisible(tester, find.text('Lainnya'));
+    final customField = find.widgetWithText(
+      TextFormField,
+      'Jenis masalah lainnya (opsional)',
+    );
+    expect(customField, findsOneWidget);
+    await tester.enterText(customField, 'Pohon tumbang di tepi jalan');
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Lanjut'));
+
+    // Langkah 2: Lewati foto opsional
+    await tapVisible(tester, find.text('Lanjut'));
+
+    // Langkah 3: Lewati GPS (pakai titik awal)
+    await tapVisible(tester, find.text('Lanjut'));
+
+    // Langkah 4: Deskripsi
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Dahan pohon besar patah dan menutupi sebagian badan jalan.',
+    );
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Lanjut'));
+
+    // Langkah 5: Ringkasan menampilkan jenis masalah kustom & kirim
+    expect(
+      find.text('Lainnya — Pohon tumbang di tepi jalan'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text('Kirim Laporan'));
+
+    expect(reports.createCalls, 1);
+    expect(find.text('Laporan Terkirim'), findsOneWidget);
+
+    final listRes = await reports.getMyReports(
+      InMemoryAuthRepository.demoWarga.id,
+    );
+    final created = listRes.dataOrNull!.firstWhere(
+      (r) => r.kategori == ReportCategory.lainnya,
+    );
+    expect(
+      created.deskripsi,
+      contains('Jenis masalah: Pohon tumbang di tepi jalan'),
+    );
+  });
+
   testWidgets('Penolakan izin kamera & fallback pilih berkas', (tester) async {
     await setViewport(tester, const Size(360, 800));
     final camera = _FakeCameraService(denyPermission: true);

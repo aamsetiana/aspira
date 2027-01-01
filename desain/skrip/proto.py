@@ -224,7 +224,8 @@ for idx_s, (scr_name, btn_next, back_scr, next_scr) in enumerate(LAPOR_STEPS):
     wire(proto_nav, "%s.next" % scr_name, first(ix, btn_next),
          id03(next_scr), trans="smartAnimate", ms=280, easing=EASE_SILK)
 for kat_nm in ("Pilihan Jalan rusak", "Pilihan Lampu jalan mati",
-               "Pilihan Tumpukan sampah", "Pilihan Saluran & drainase"):
+               "Pilihan Tumpukan sampah", "Pilihan Saluran & drainase",
+               "Pilihan Fasilitas umum", "Pilihan Lainnya"):
     wire(proto_nav, "lapor1.%s" % kat_nm, first(idx03["Lapor langkah 1 / compact"], kat_nm),
          id03("Lapor langkah 2 / compact"), trans="smartAnimate", ms=280, easing=EASE_SILK)
 wire(proto_nav, "lapor2.unggah", first(idx03["Lapor langkah 2 / compact"], "Unggah foto"),

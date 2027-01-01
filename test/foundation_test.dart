@@ -88,6 +88,71 @@ void main() {
       final aJson = asp.toJson();
       expect(aJson['status'], 'belum_dapat_dilaksanakan');
       expect(Aspiration.fromJson(aJson), equals(asp));
+
+      for (final entry in const {
+        AspirationStatus.diproses: 'diproses',
+        AspirationStatus.selesai: 'selesai',
+      }.entries) {
+        final staged = asp.copyWith(status: entry.key);
+        final json = staged.toJson();
+        expect(json['status'], entry.value);
+        expect(Aspiration.fromJson(json), equals(staged));
+      }
+
+      final aspHistory = AspirationStatusHistoryEntry(
+        id: 'ah-1',
+        aspirationId: 'asp-1',
+        status: AspirationStatus.diproses,
+        catatan: 'Tim teknis sedang bekerja.',
+        adminId: 'a-1',
+        dibuatPada: now,
+      );
+      expect(
+        AspirationStatusHistoryEntry.fromJson(aspHistory.toJson()),
+        equals(aspHistory),
+      );
+    });
+
+    test('round-trip kategori baru & formatReportDescription', () {
+      final now = DateTime.utc(2026, 1, 1);
+      for (final entry in const {
+        ReportCategory.drainase: 'drainase',
+        ReportCategory.fasilitasUmum: 'fasilitas_umum',
+        ReportCategory.lainnya: 'lainnya',
+      }.entries) {
+        final report = Report(
+          id: 'r-${entry.value}',
+          pelaporId: 'u-1',
+          kategori: entry.key,
+          deskripsi: 'Uji kategori baru ${entry.key.label}.',
+          latitude: -6.9275,
+          longitude: 107.7215,
+          dibuatPada: now,
+          diperbaruiPada: now,
+        );
+        final json = report.toJson();
+        expect(json['kategori'], entry.value);
+        expect(entry.key.dbValue, entry.value);
+        expect(Report.fromJson(json), equals(report));
+      }
+
+      expect(
+        formatReportDescription(
+          deskripsi: '  Dahan besar menghalangi gang.  ',
+          kategoriLainnya: '  Pohon tumbang  ',
+          patokan: '  Depan poskamling  ',
+        ),
+        'Jenis masalah: Pohon tumbang\n'
+        'Dahan besar menghalangi gang.\n'
+        'Patokan: Depan poskamling',
+      );
+      expect(
+        formatReportDescription(
+          deskripsi: 'Saluran air mampet parah.',
+          kategoriLainnya: '   ',
+        ),
+        'Saluran air mampet parah.',
+      );
     });
   });
 
@@ -114,6 +179,30 @@ void main() {
       );
       expect(ReportStatus.selesai.isFinal, isTrue);
       expect(ReportStatus.selesai.allowedNextTransitions, isEmpty);
+    });
+
+    test('AspirationStatusX.allowedNextTransitions mengikuti alur bertahap 0010', () {
+      expect(
+        AspirationStatus.ditinjau.allowedNextTransitions,
+        [
+          AspirationStatus.diterima,
+          AspirationStatus.belumDapatDilaksanakan,
+        ],
+      );
+      expect(
+        AspirationStatus.diterima.allowedNextTransitions,
+        [AspirationStatus.diproses],
+      );
+      expect(
+        AspirationStatus.diproses.allowedNextTransitions,
+        [AspirationStatus.selesai],
+      );
+      expect(
+        AspirationStatus.belumDapatDilaksanakan.allowedNextTransitions,
+        [AspirationStatus.ditinjau],
+      );
+      expect(AspirationStatus.selesai.isFinal, isTrue);
+      expect(AspirationStatus.selesai.allowedNextTransitions, isEmpty);
     });
   });
 
