@@ -87,6 +87,9 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
+    - assets/images/aspira-cerah.png
+    - assets/images/aspira-gelap.png
+    - assets/images/aspira-ikon.png
     - assets/images/warga_bg_dark.png
     - assets/images/foto-lampu-jalan.jpg
     - assets/images/foto-jalan-rusak.jpg

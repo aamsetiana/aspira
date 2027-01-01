@@ -68,7 +68,7 @@ class GoogleSignInButton extends StatelessWidget {
     required this.onPressed,
     this.loading = false,
     this.label = 'Lanjutkan dengan Google',
-    this.height = 50,
+    this.height = 52,
     super.key,
   });
 
@@ -80,16 +80,20 @@ class GoogleSignInButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
+    final bgColor =
+        tokens.isDark ? const Color(0xFF14111B) : tokens.glassStrong;
+    final borderColor =
+        tokens.isDark ? const Color(0x28FFFFFF) : tokens.glassBorder;
 
     return OutlinedButton(
       onPressed: loading ? null : onPressed,
       style: OutlinedButton.styleFrom(
         shape: const StadiumBorder(),
         minimumSize: Size.fromHeight(height),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        backgroundColor: tokens.glassStrong,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        backgroundColor: bgColor,
         foregroundColor: tokens.textPrimary,
-        side: BorderSide(color: tokens.glassBorder),
+        side: BorderSide(color: borderColor),
         textStyle: const TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,

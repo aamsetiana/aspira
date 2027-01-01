@@ -60,19 +60,11 @@ def sidebar(parent, w, h, aktif="Dasbor"):
               mainAlign="spaceBetween")
     atas = frame(s, 0, 0, w - 32, None, "Bagian atas sidebar", fill="transparent",
                  layout="vertical", gap=8, sizingH="fixed", sizingV="hug")
-    kepala = frame(atas, 0, 0, w - 32, 48, "Kepala sidebar", fill="transparent",
-                   layout="horizontal", gap=12, sizingH="fixed", sizingV="fixed",
-                   crossAlign="center")
-    logo_box = frame(kepala, 0, 0, 40, 40, "Logo", fill=PRIMER, cornerRadius=12,
-                     layout="horizontal", mainAlign="center", crossAlign="center",
-                     sizingH="fixed", sizingV="fixed")
-    bayangan_primer(logo_box, alpha=0.26)
-    ikon(logo_box, 0, 0, 20, "suara", DI_PRIMER, tebal=1.9)
-    kol = frame(kepala, 0, 0, w - 84, 40, "Nama", fill="transparent",
-                layout="vertical", gap=0, sizingH="fixed", sizingV="hug")
-    text(kol, 0, 0, "ASPIRA", size=16, weight="Semi Bold", color=DI_SIDEBAR,
-         sizingH="fill", letterSpacing=0.8)
-    text(kol, 0, 0, "Desa Cantilan", size=12, color=DI_SIDEBAR_LEMAH, sizingH="fill")
+    kepala = frame(atas, 0, 0, w - 32, 60, "Kepala sidebar", fill="transparent",
+                   sizingH="fixed", sizingV="fixed")
+    logo_aspira(kepala, 4, 0, 136)
+    text(kepala, 6, 40, "Desa Cantilan", size=12, color=DI_SIDEBAR_LEMAH,
+         w=w - 44)
 
     rect(atas, 0, 0, w - 32, 16, "Jarak", fill="transparent")
     label_kapital(atas, 0, 0, "Menu utama", warna=DI_SIDEBAR_LEMAH, size=12)

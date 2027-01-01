@@ -61,33 +61,8 @@ class _PembukaPageState extends State<PembukaPage>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: tokens.accentContainer,
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: tokens.accent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.campaign_rounded,
-                          size: 38,
-                          color: tokens.onAccentContainer,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'ASPIRA',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
-                          color: tokens.accent,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
+                      const AspiraLogo(width: 194),
+                      const SizedBox(height: 14),
                       Text(
                         'Lapor Warga dan Aspirasi',
                         style: TextStyle(

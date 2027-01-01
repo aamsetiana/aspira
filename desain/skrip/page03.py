@@ -742,7 +742,7 @@ def bangun_pembuka(x, y, nama_frame, tahap=1):
 
     Mengetuk layar mempercepat ke tahap berikutnya (dipasang `proto.py`).
     Seluruh layer memakai nama identik lintas tahap agar smartAnimate bergerak
-    mulus 60 fps. Hanya 1 node backgroundBlur (logo) dan 2 orb layerBlur.
+    mulus 60 fps. Logo vektor tidak memerlukan backgroundBlur.
     """
     scr = layar(x, y, nama_frame)
     cx = W / 2
@@ -794,20 +794,10 @@ def bangun_pembuka(x, y, nama_frame, tahap=1):
                      fill=SOROT_EMAS)
         setp([sp], opacity=sparks_cfg[3])
 
-    # 5. Logo kaca sentral (backgroundBlur #1) — satu-satunya kaca ber-blur
-    logo_cfg = {
-        1: (60, 20, -10, KACA_TEBAL, DI_PERMUKAAN, 26, 0.62),
-        2: (112, 34, 0, KACA_TEBAL, DI_PERMUKAAN, 46, 1.00),
-        3: (96, 30, 0, PRIMER, DI_PRIMER, 40, 1.00),
-    }[tahap]
-    ld, lrad, lrot, lfill, lcol, lic, lop = logo_cfg
-    mark = frame(scr, cx - ld / 2, cy - ld / 2, ld, ld, "Pembuka logo",
-                 fill=lfill, cornerRadius=lrad, stroke=KACA_GARIS, strokeWeight=1,
-                 layout="horizontal", mainAlign="center", crossAlign="center",
-                 sizingH="fixed", sizingV="fixed")
-    efek_kaca(mark, blur=18, bayang=True, rim=True)
-    setp([mark], rotation=lrot, opacity=lop)
-    ikon(mark, 0, 0, lic, "suara", lcol, tebal=1.9)
+    # 5. Pertahankan proporsi logo saat tumbuh dan mengendap di dalam cincin.
+    lebar = {1: 76, 2: 216, 3: 194}[tahap]
+    mark = logo_aspira(scr, cx - lebar / 2, cy - lebar * 100 / 776, lebar)
+    setp(mark, opacity=0.62 if tahap == 1 else 1.0)
 
     # 6. Pil status kecil di kiri atas
     pil_lbl = {1: "Memuat…", 2: "Menyiapkan ASPIRA…", 3: "Siap · Desa Cantilan"}[tahap]
@@ -820,12 +810,8 @@ def bangun_pembuka(x, y, nama_frame, tahap=1):
     text(pil_st, 0, 0, pil_lbl, size=12, weight="Semi Bold", color=DI_PERMUKAAN,
          sizingH="hug", name="Teks status buka")
 
-    # 7. Kata merek & slogan
-    ty = {1: 524, 2: 514, 3: 512}[tahap]
-    sy = {1: 564, 2: 554, 3: 552}[tahap]
-    tj = text(scr, 24, ty, "ASPIRA", size=32, weight="Semi Bold", color=DI_PERMUKAAN,
-              w=W - 48, align="center", name="Pembuka judul", letterSpacing=2.4)
-    setp([tj], opacity={1: 0.30, 2: 1.0, 3: 1.0}[tahap])
+    # 7. Slogan di bawah logo
+    sy = {1: 524, 2: 514, 3: 512}[tahap]
     ts = text(scr, 24, sy, "Suara warga, terjawab", size=16, color=LEMAH,
               w=W - 48, align="center", name="Pembuka slogan")
     setp([ts], opacity={1: 0.0, 2: 0.75, 3: 1.0}[tahap])
@@ -863,49 +849,73 @@ for idx_b, (nm_b, cap_b) in enumerate((
 
 # ── 1 · Masuk ────────────────────────────────────────────────────────────────
 X = 0
-caption(X, Y1 - 28, "1 · Masuk — kaca buram")
+caption(X, Y1 - 28, "1 · Masuk — orb bercahaya minimalis")
 masuk = layar(X, Y1, "Masuk / compact")
-latar_cahaya(masuk, W, H, pola="penuh")
-# Foto hero yang tepi bawahnya meluruh ke latar: mask gradien alpha di dalam
-# `Lapisan pudar` + scrim yang ikut meluruh, jadi tak ada garis batas keras
-# antara foto dan badan formulir di bawahnya (Gelap maupun Cerah).
-mf = foto_pudar(masuk, 0, 0, W, 420, "Foto pembuka", "foto-kota.jpg",
-                pudar=0.54, akhir=0.72)
-badge_m = frame(mf, 24, 104, 112, 28, "Pembuka lencana", fill="#FFFFFF24",
-                cornerRadius=14, stroke="#FFFFFF2E", strokeWeight=1,
-                layout="horizontal", gap=8, padding=[0, 12, 0, 12],
-                crossAlign="center", sizingH="hug", sizingV="fixed")
-ikon(badge_m, 0, 0, 14, "suara", DI_FOTO)
-text(badge_m, 0, 0, "ASPIRA", size=12, weight="Semi Bold", color=DI_FOTO,
-     letterSpacing=1.4)
-text(mf, 24, 140, "Suara warga,\nterjawab.", size=28, weight="Semi Bold",
-     color=DI_FOTO, name="Slogan", lh=34, letterSpacing=-0.6)
+latar_cahaya(masuk, W, H, pola="atas")
 
-badan_m = frame(masuk, 0, 300, W, H - 300, "Badan masuk", fill="transparent",
-                layout="vertical", gap=20, padding=[24, 24, 24, 24],
+# Tombol kaca ganti tema di pojok kanan atas
+tombol_ikon_kaca(masuk, W - 20 - 48, 40, 48, "bulan")
+
+# Centerpiece orb kaca bercahaya ASPIRA
+logo_orb_aspira(masuk, (W - 176) // 2, 72, ukuran=88)
+
+badan_m = frame(masuk, 0, 198, W, H - 198, "Badan masuk", fill="transparent",
+                layout="vertical", gap=14, padding=[0, 24, 24, 24],
                 sizingH="fixed", sizingV="fixed")
 j_m = frame(badan_m, 0, 0, W - 48, None, "Kepala masuk", fill="transparent",
-            layout="vertical", gap=4, sizingH="fixed", sizingV="hug")
-text(j_m, 0, 0, "Selamat datang", size=24, weight="Semi Bold",
-     color=DI_PERMUKAAN, sizingH="fill")
-text(j_m, 0, 0, "Masuk dengan email dan kata sandi akun Anda.", size=14,
-     color=LEMAH, sizingH="fill")
-for judul, nilai, ik in (("Email", "sari.wulandari@desa.id", "profil"),
-                         ("Kata sandi", "••••••••", "gembok")):
+            layout="vertical", gap=8, sizingH="fixed", sizingV="hug",
+            crossAlign="center")
+text(j_m, 0, 0, "Selamat datang", size=28, weight="Semi Bold",
+     color=DI_PERMUKAAN, align="center", sizingH="fill", letterSpacing=-0.6)
+text(j_m, 0, 0, "Masuk untuk melapor dan memantau\ntindak lanjut warga bersama.",
+     size=14, color=LEMAH, align="center", sizingH="fill", lh=20)
+
+for judul, nilai, punya_mata in (
+    ("Email", "nama@email.com", False),
+    ("Kata sandi", "Masukkan kata sandi Anda", True),
+):
     kf = frame(badan_m, 0, 0, W - 48, None, "Grup " + judul, fill="transparent",
-               layout="vertical", gap=8, sizingH="fixed", sizingV="hug")
-    text(kf, 0, 0, judul, size=12, weight="Semi Bold", color=LEMAH, sizingH="fill")
-    box = kartu_kaca(kf, 0, 0, W - 48, 56, "Isian/" + judul, isi=KACA,
+               layout="vertical", gap=6, sizingH="fixed", sizingV="hug")
+    text(kf, 0, 0, judul, size=12, weight="Semi Bold", color=DI_PERMUKAAN, sizingH="fill")
+    box = kartu_kaca(kf, 0, 0, W - 48, 52, "Isian/" + judul, isi=KACA,
                      radius=16, blur=0, bayang=False, layout="horizontal",
-                     gap=12, padding=[0, 16, 0, 16], crossAlign="center")
-    ikon(box, 0, 0, 18, ik, PRIMER)
-    text(box, 0, 0, nilai, size=14, color=DI_PERMUKAAN)
+                     gap=12, padding=[0, 16, 0, 16], mainAlign="spaceBetween",
+                     crossAlign="center")
+    text(box, 0, 0, nilai, size=14, color=LEMAH)
+    if punya_mata:
+        ikon(box, 0, 0, 18, "mata-tutup", LEMAH, tebal=1.7)
+
 text(badan_m, 0, 0, "Lupa kata sandi?", size=14, weight="Semi Bold",
      color=PRIMER, w=W - 48, align="right", name="Tautan lupa sandi")
+
 aksi_m = frame(badan_m, 0, 0, W - 48, None, "Aksi masuk", fill="transparent",
                layout="vertical", gap=12, sizingH="fixed", sizingV="hug")
-tombol(aksi_m, 0, 0, W - 48, 56, "Masuk", gaya="tinta", ikon_kanan="panah")
-tombol(aksi_m, 0, 0, W - 48, 48, "Belum punya akun? Daftar", gaya="kaca", size=14)
+tombol(aksi_m, 0, 0, W - 48, 54, "Masuk", gaya="tinta", ikon_kanan="panah")
+
+# Pemisah horizontal "Atau lanjutkan dengan"
+pemisah = frame(aksi_m, 0, 0, W - 48, 20, "Pemisah masuk", fill="transparent",
+                layout="horizontal", gap=12, sizingH="fixed", sizingV="fixed",
+                mainAlign="center", crossAlign="center")
+rect(pemisah, 0, 0, 72, 1, "Garis kiri", fill=KACA_GARIS)
+text(pemisah, 0, 0, "Atau lanjutkan dengan", size=12, color=LEMAH, sizingH="hug")
+rect(pemisah, 0, 0, 72, 1, "Garis kanan", fill=KACA_GARIS)
+
+# Tombol Google pil penuh
+btn_g = kartu_kaca(aksi_m, 0, 0, W - 48, 52, "Tombol — Lanjutkan dengan Google",
+                   isi=KACA, radius=26, blur=0, bayang=False,
+                   layout="horizontal", gap=10, mainAlign="center",
+                   crossAlign="center")
+ikon_google(btn_g, 0, 0, 18)
+text(btn_g, 0, 0, "Lanjutkan dengan Google", size=14, weight="Semi Bold",
+     color=DI_PERMUKAAN, sizingH="hug")
+
+# Tautan daftar bawah (nama dipertahankan untuk proto.py)
+btn_d = frame(aksi_m, 0, 0, W - 48, 48, "Tombol — Belum punya akun? Daftar",
+              fill="transparent", layout="horizontal", gap=4,
+              mainAlign="center", crossAlign="center",
+              sizingH="fixed", sizingV="fixed")
+text(btn_d, 0, 0, "Belum punya akun?", size=14, color=LEMAH, sizingH="hug")
+text(btn_d, 0, 0, "Daftar", size=14, weight="Semi Bold", color=PRIMER, sizingH="hug")
 
 # ── 2 · Beranda ──────────────────────────────────────────────────────────────
 X += W + GAP_X

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1860"
+    android:viewportHeight="1860">
+    <!-- Keep the white mark inside the adaptive icon's central safe area. -->
+    <group android:translateX="303" android:translateY="265">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M627,258 C704,258 745,280 776,345 L1024,921 C1042,964 1019,999 976,999 H853 Q824,999 811,972 L774,892 Q772,886 766,886 H484 Q478,886 475,892 L439,972 Q427,999 398,999 H275 C232,999 211,965 229,921 L477,345 C507,280 550,258 627,258 Z
+                M577,518 H677 C758,518 824,584 824,665 S758,813 677,813 H558 Q536,813 517,822 L405,872 C396,876 392,870 398,862 L462,781 Q473,768 462,754 C441,729 429,697 429,665 C429,584 495,518 577,518 Z" />
+    </group>
+</vector>

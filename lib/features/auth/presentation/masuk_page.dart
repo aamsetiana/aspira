@@ -2,9 +2,9 @@
 // ASPIRA — Layar Masuk (Pemilik: @aamsetiana, Issue #2)
 // ----------------------------------------------------------------------------
 // Rujukan: RANCANGAN.md §4, §5.1, §7.1, §13 & desain FigCraft `Masuk / compact`
-// Foto hero memudar halus ke latar aurora, formulir kaca tanpa kartu luar,
-// tombol pil utama/sekunder, serta responsif 2 kolom untuk layar lebar (≥ 720).
-// Tombol pil utama/sekunder, Google OAuth, responsif 2 kolom untuk layar lebar (≥ 720).
+// Emblem orb kaca bercahaya ASPIRA di atas latar titik-halus & pendaran radial
+// Obsidian Plum (Gelap) / Pearl Mauve (Cerah), formulir minimalis tanpa kartu
+// luar pada compact dan kartu kaca terpusat elegan pada layar lebar (≥ 720).
 // ============================================================================
 
 import 'dart:math' as math;
@@ -122,18 +122,24 @@ class _MasukPageState extends ConsumerState<MasukPage> {
     );
   }
 
-  InputDecoration _glassInputDecoration({
+  InputDecoration _minimalInputDecoration({
     required AspiraThemeTokens tokens,
     required ColorScheme scheme,
     required String hintText,
-    required IconData prefixIcon,
-    required bool compactSpacing,
     Widget? suffixIcon,
   }) {
     final radius = BorderRadius.circular(16);
+    final fillColor =
+        tokens.isDark ? const Color(0xFF14111B) : const Color(0xE6FFFFFF);
+    final borderColor =
+        tokens.isDark ? const Color(0x26FFFFFF) : tokens.glassBorder;
+    final hintColor = tokens.isDark
+        ? const Color(0xC2C9BDD0)
+        : const Color(0xFF695B75);
+
     final normalBorder = OutlineInputBorder(
       borderRadius: radius,
-      borderSide: BorderSide(color: tokens.glassBorder),
+      borderSide: BorderSide(color: borderColor),
     );
     final errorBorder = OutlineInputBorder(
       borderRadius: radius,
@@ -142,17 +148,10 @@ class _MasukPageState extends ConsumerState<MasukPage> {
 
     return InputDecoration(
       filled: true,
-      fillColor: tokens.glass,
+      fillColor: fillColor,
       hintText: hintText,
-      hintStyle: TextStyle(
-        fontSize: 14,
-        color: tokens.textMuted.withValues(alpha: 0.72),
-      ),
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: compactSpacing ? 12 : 16,
-      ),
-      prefixIcon: Icon(prefixIcon, size: 20, color: tokens.accent),
+      hintStyle: TextStyle(fontSize: 14, color: hintColor),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
       suffixIcon: suffixIcon,
       border: normalBorder,
       enabledBorder: normalBorder,
@@ -165,55 +164,60 @@ class _MasukPageState extends ConsumerState<MasukPage> {
     );
   }
 
-  Widget _buildFormContent(
+  Widget _buildAuthColumn(
     BuildContext context,
     AspiraThemeTokens tokens,
     ColorScheme scheme, {
-    required bool compactSpacing,
+    required bool compact,
   }) {
-    final sectionGap = compactSpacing ? 10.0 : 20.0;
-    final labelGap = compactSpacing ? 4.0 : 8.0;
-    final glassButtonStyle = OutlinedButton.styleFrom(
-      shape: const StadiumBorder(),
-      minimumSize: const Size.fromHeight(48),
-      backgroundColor: tokens.glass,
-      foregroundColor: tokens.textPrimary,
-      side: BorderSide(color: tokens.glassBorder),
-      textStyle: const TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-      ),
-    );
+    final fieldGap = compact ? 14.0 : 16.0;
+    final labelColor = tokens.textPrimary.withValues(alpha: 0.90);
 
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Center(
+            child: AspiraOrbLogo(size: compact ? 88 : 92),
+          ),
+          const SizedBox(height: 12),
           Text(
             'Selamat datang',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.4,
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              height: 1.15,
               color: tokens.textPrimary,
             ),
           ),
-          SizedBox(height: compactSpacing ? 2 : 4),
-          Text(
-            'Masuk dengan email dan kata sandi akun Anda.',
-            style: TextStyle(
-              fontSize: 14,
-              color: tokens.textMuted,
+          const SizedBox(height: 8),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: Text(
+                'Masuk untuk melapor dan memantau tindak lanjut warga bersama.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.45,
+                  color: tokens.textMuted,
+                ),
+              ),
             ),
           ),
-          SizedBox(height: sectionGap),
+          SizedBox(height: compact ? 22 : 24),
           if (_errorMessage != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: scheme.errorContainer,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: scheme.error.withValues(alpha: 0.35),
+                ),
               ),
               child: Row(
                 children: [
@@ -235,10 +239,10 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                 ],
               ),
             ),
-            SizedBox(height: compactSpacing ? 8 : 16),
+            const SizedBox(height: 16),
           ],
-          _GlassFieldLabel(label: 'Email', color: tokens.textMuted),
-          SizedBox(height: labelGap),
+          _MinimalFieldLabel(label: 'Email', color: labelColor),
+          const SizedBox(height: 7),
           TextFormField(
             controller: _emailController,
             enabled: !_busy,
@@ -246,18 +250,16 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.email],
             style: TextStyle(fontSize: 14, color: tokens.textPrimary),
-            decoration: _glassInputDecoration(
+            decoration: _minimalInputDecoration(
               tokens: tokens,
               scheme: scheme,
-              hintText: 'Masukkan alamat email Anda',
-              prefixIcon: Icons.person_outline_rounded,
-              compactSpacing: compactSpacing,
+              hintText: 'nama@email.com',
             ),
             validator: AuthValidators.validateEmail,
           ),
-          SizedBox(height: compactSpacing ? 8 : 16),
-          _GlassFieldLabel(label: 'Kata sandi', color: tokens.textMuted),
-          SizedBox(height: labelGap),
+          SizedBox(height: fieldGap),
+          _MinimalFieldLabel(label: 'Kata sandi', color: labelColor),
+          const SizedBox(height: 7),
           TextFormField(
             controller: _passwordController,
             enabled: !_busy,
@@ -266,12 +268,10 @@ class _MasukPageState extends ConsumerState<MasukPage> {
             autofillHints: const [AutofillHints.password],
             onFieldSubmitted: (_) => _submit(),
             style: TextStyle(fontSize: 14, color: tokens.textPrimary),
-            decoration: _glassInputDecoration(
+            decoration: _minimalInputDecoration(
               tokens: tokens,
               scheme: scheme,
               hintText: 'Masukkan kata sandi Anda',
-              prefixIcon: Icons.lock_outline_rounded,
-              compactSpacing: compactSpacing,
               suffixIcon: IconButton(
                 tooltip: _obscurePassword
                     ? 'Tampilkan kata sandi'
@@ -283,6 +283,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                   _obscurePassword
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
+                  size: 20,
                   color: tokens.textMuted,
                 ),
               ),
@@ -294,7 +295,7 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               return null;
             },
           ),
-          SizedBox(height: compactSpacing ? 0 : 6),
+          const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
@@ -304,23 +305,23 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                 minimumSize: const Size(48, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 textStyle: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               child: const Text('Lupa kata sandi?'),
             ),
           ),
-          SizedBox(height: compactSpacing ? 4 : 10),
+          const SizedBox(height: 6),
           DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
               boxShadow: [
                 BoxShadow(
                   color: tokens.accent.withValues(
-                    alpha: tokens.isDark ? 0.22 : 0.26,
+                    alpha: tokens.isDark ? 0.24 : 0.26,
                   ),
-                  blurRadius: 20,
+                  blurRadius: 22,
                   offset: const Offset(0, 8),
                 ),
               ],
@@ -329,12 +330,12 @@ class _MasukPageState extends ConsumerState<MasukPage> {
               onPressed: _busy ? null : _submit,
               style: FilledButton.styleFrom(
                 shape: const StadiumBorder(),
-                minimumSize: Size.fromHeight(compactSpacing ? 50 : 56),
+                minimumSize: const Size.fromHeight(54),
                 backgroundColor: tokens.accent,
                 foregroundColor: tokens.onAccent,
                 elevation: 0,
                 textStyle: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -351,49 +352,80 @@ class _MasukPageState extends ConsumerState<MasukPage> {
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Masuk'),
+                        Icon(Icons.login_rounded, size: 19),
                         SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded, size: 20),
+                        Text('Masuk'),
                       ],
                     ),
             ),
           ),
-          SizedBox(height: compactSpacing ? 8 : 12),
+          SizedBox(height: compact ? 16 : 18),
           Row(
             children: [
-              const Expanded(child: Divider()),
+              Expanded(
+                child: Divider(
+                  color: tokens.isDark
+                      ? const Color(0x1FFFFFFF)
+                      : tokens.glassBorder,
+                ),
+              ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Text(
-                  'atau',
+                  'Atau lanjutkan dengan',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     color: tokens.textMuted,
                   ),
                 ),
               ),
-              const Expanded(child: Divider()),
+              Expanded(
+                child: Divider(
+                  color: tokens.isDark
+                      ? const Color(0x1FFFFFFF)
+                      : tokens.glassBorder,
+                ),
+              ),
             ],
           ),
-          SizedBox(height: compactSpacing ? 8 : 12),
+          SizedBox(height: compact ? 16 : 18),
           GoogleSignInButton(
             onPressed: _busy ? null : _signInWithGoogle,
             loading: _googleSubmitting,
-            height: compactSpacing ? 48 : 52,
+            height: 52,
           ),
-          SizedBox(height: compactSpacing ? 8 : 12),
-          OutlinedButton(
-            onPressed: _busy ? null : () => context.go(Routes.daftar),
-            style: glassButtonStyle,
-            child: const Text('Belum punya akun? Daftar'),
-          ),
-          SizedBox(height: compactSpacing ? 10 : 14),
-          Text(
-            'Warga dan Admin masuk lewat halaman ini dengan email atau Google.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: tokens.textMuted,
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              onPressed: _busy ? null : () => context.go(Routes.daftar),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: const StadiumBorder(),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  style: const TextStyle(fontSize: 13.5),
+                  children: [
+                    TextSpan(
+                      text: 'Belum punya akun? ',
+                      style: TextStyle(
+                        color: tokens.textMuted,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    TextSpan(
+                      text: 'Daftar',
+                      style: TextStyle(
+                        color:
+                            tokens.isDark ? tokens.textPrimary : tokens.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         ],
@@ -409,8 +441,8 @@ class _MasukPageState extends ConsumerState<MasukPage> {
   ) {
     final topSafe = MediaQuery.paddingOf(context).top;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    final heroHeight = (constraints.maxHeight * 0.48).clamp(320.0, 420.0);
-    final badgeTop = math.max(topSafe + 40, heroHeight * 0.22);
+    final topPad = topSafe + 24;
+    final bottomPad = math.max(20.0, bottomSafe + 12);
 
     return Stack(
       fit: StackFit.expand,
@@ -419,64 +451,28 @@ class _MasukPageState extends ConsumerState<MasukPage> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: heroHeight,
-                child: _FadingHeroPhoto(height: heroHeight),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: heroHeight * 0.72,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(24, badgeTop, 24, 12),
-                      child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _AspiraHeroBadge(),
-                          SizedBox(height: 10),
-                          Text(
-                            'Suara warga,\nterjawab.',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w600,
-                              height: 1.21,
-                              letterSpacing: -0.6,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(24, topPad, 24, bottomPad),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: _buildAuthColumn(
+                    context,
+                    tokens,
+                    scheme,
+                    compact: true,
                   ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      24,
-                      18,
-                      24,
-                      math.max(24, bottomSafe + 16),
-                    ),
-                    child: _buildFormContent(
-                      context,
-                      tokens,
-                      scheme,
-                      compactSpacing: false,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
         Positioned(
           top: topSafe + 8,
-          right: 16,
-          child: const _ThemeToggleButton(overPhoto: true),
+          right: 20,
+          child: const _ThemeToggleButton(),
         ),
       ],
     );
@@ -484,85 +480,68 @@ class _MasukPageState extends ConsumerState<MasukPage> {
 
   Widget _buildWideLayout(
     BuildContext context,
+    BoxConstraints constraints,
     AspiraThemeTokens tokens,
     ColorScheme scheme,
   ) {
-    return SafeArea(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 0, 20),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _FadingHeroPhoto(
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            const _AspiraHeroBadge(),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Suara warga,\nterjawab.',
-                              style: TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w600,
-                                height: 1.18,
-                                letterSpacing: -0.7,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Laporkan masalah lingkungan dan pantau tindak lanjut bersama.',
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.45,
-                                color: Colors.white.withValues(alpha: 0.85),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+    final topSafe = MediaQuery.paddingOf(context).top;
+    final cardFill =
+        tokens.isDark ? const Color(0xD614101B) : const Color(0xE8FBF8FD);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        SingleChildScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 32,
                 ),
-              ),
-              Expanded(
-                flex: 6,
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(32, 16, 32, 20),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: _buildFormContent(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 448),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cardFill,
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(color: tokens.glassBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (tokens.isDark
+                                  ? Colors.black
+                                  : const Color(0xFF2B1436))
+                              .withValues(alpha: tokens.isDark ? 0.44 : 0.12),
+                          blurRadius: 42,
+                          offset: const Offset(0, 18),
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(32, 28, 32, 24),
+                      child: _buildAuthColumn(
                         context,
                         tokens,
                         scheme,
-                        compactSpacing: true,
+                        compact: false,
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-          const Positioned(
-            top: 12,
-            right: 16,
-            child: _ThemeToggleButton(overPhoto: false),
-          ),
-        ],
-      ),
+        ),
+        Positioned(
+          top: topSafe + 12,
+          right: 20,
+          child: const _ThemeToggleButton(),
+        ),
+      ],
     );
   }
 
@@ -573,158 +552,144 @@ class _MasukPageState extends ConsumerState<MasukPage> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AspiraAmbientBackdrop(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >= 720) {
-              return _buildWideLayout(context, tokens, scheme);
-            }
-            return _buildCompactLayout(context, constraints, tokens, scheme);
-          },
-        ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 720;
+          return _LoginAmbientCanvas(
+            isWide: isWide,
+            child: isWide
+                ? _buildWideLayout(context, constraints, tokens, scheme)
+                : _buildCompactLayout(context, constraints, tokens, scheme),
+          );
+        },
       ),
     );
   }
 }
 
-class _FadingHeroPhoto extends StatelessWidget {
-  const _FadingHeroPhoto({this.height, this.borderRadius});
+class _LoginAmbientCanvas extends StatelessWidget {
+  const _LoginAmbientCanvas({
+    required this.isWide,
+    required this.child,
+  });
 
-  final double? height;
-  final BorderRadius? borderRadius;
+  final bool isWide;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final image = Image.asset(
-      'assets/images/foto-kota.jpg',
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF3E294D), Color(0xFF1A1221)],
-          ),
-        ),
-      ),
-    );
+    final tokens = AspiraThemeTokens.of(context);
+    final isDark = tokens.isDark;
 
-    if (borderRadius != null) {
-      return ClipRRect(
-        borderRadius: borderRadius!,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            image,
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x240E0C13), Color(0xCC0E0C13)],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final baseColors = isDark
+        ? const [
+            Color(0xFF150E1E),
+            Color(0xFF0B0910),
+            Color(0xFF07060A),
+          ]
+        : const [
+            Color(0xFFECE1F2),
+            Color(0xFFF6F1F9),
+            Color(0xFFFAF7FC),
+          ];
 
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (bounds) => const LinearGradient(
+    final glowColor = isDark
+        ? const Color(0xFF7B4A8B).withValues(alpha: 0.34)
+        : const Color(0xFF9C66AE).withValues(alpha: 0.20);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          stops: [0.0, 0.54, 0.6012, 0.666, 0.72, 1.0],
-          colors: [
-            Color(0xFFFFFFFF),
-            Color(0xFFFFFFFF),
-            Color(0xB8FFFFFF),
-            Color(0x2EFFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-        ).createShader(bounds),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            image,
-            const DecoratedBox(
+          colors: baseColors,
+          stops: const [0.0, 0.42, 1.0],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.00, 0.16, 0.30, 0.46, 0.56, 0.66, 0.78],
+                gradient: RadialGradient(
+                  center: Alignment(0.0, isWide ? -0.58 : -0.68),
+                  radius: 0.92,
                   colors: [
-                    Color(0x000E0C13),
-                    Color(0x380E0C13),
-                    Color(0xB80E0C13),
-                    Color(0xD90E0C13),
-                    Color(0xCC0E0C13),
-                    Color(0x660E0C13),
-                    Color(0x000E0C13),
+                    glowColor,
+                    glowColor.withValues(alpha: glowColor.a * 0.36),
+                    glowColor.withValues(alpha: 0.0),
                   ],
+                  stops: const [0.0, 0.50, 1.0],
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AspiraHeroBadge extends StatelessWidget {
-  const _AspiraHeroBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: const Color(0x26FFFFFF),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x38FFFFFF)),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.campaign_rounded, size: 14, color: Colors.white),
-          SizedBox(width: 8),
-          Text(
-            'ASPIRA',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.4,
-              color: Colors.white,
+          ),
+          IgnorePointer(
+            child: CustomPaint(
+              painter: _LoginDotGridPainter(
+                accent: tokens.accent,
+                isDark: isDark,
+              ),
             ),
           ),
+          child,
         ],
       ),
     );
   }
 }
 
-class _ThemeToggleButton extends ConsumerWidget {
-  const _ThemeToggleButton({required this.overPhoto});
+class _LoginDotGridPainter extends CustomPainter {
+  const _LoginDotGridPainter({
+    required this.accent,
+    required this.isDark,
+  });
 
-  final bool overPhoto;
+  final Color accent;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final maxHeight = size.height * 0.44;
+    const spacing = 14.0;
+    const dotRadius = 1.05;
+    final maxAlpha = isDark ? 0.20 : 0.16;
+    final paint = Paint()..style = PaintingStyle.fill;
+
+    final halfW = size.width / 2;
+    for (double y = spacing / 2; y <= maxHeight; y += spacing) {
+      final verticalFade = math.pow(1.0 - (y / maxHeight), 1.5).toDouble();
+      if (verticalFade <= 0.01) continue;
+
+      for (double x = spacing / 2; x < size.width; x += spacing) {
+        final nx = ((x - halfW).abs() / halfW).clamp(0.0, 1.0);
+        final edgeFade = 1.0 - math.pow(nx, 2.6).toDouble() * 0.65;
+        final alpha = maxAlpha * verticalFade * edgeFade;
+        if (alpha <= 0.008) continue;
+
+        paint.color = accent.withValues(alpha: alpha);
+        canvas.drawCircle(Offset(x, y), dotRadius, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LoginDotGridPainter oldDelegate) =>
+      oldDelegate.accent != accent || oldDelegate.isDark != isDark;
+}
+
+class _ThemeToggleButton extends ConsumerWidget {
+  const _ThemeToggleButton();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = AspiraThemeTokens.of(context);
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
-    final fill = overPhoto ? const Color(0x47120E18) : tokens.glass;
+    final fill = isDark ? const Color(0x991A1522) : const Color(0xCCFFFFFF);
     final borderColor =
-        overPhoto ? const Color(0x4DFFFFFF) : tokens.glassBorder;
-    final iconColor = overPhoto ? Colors.white : tokens.textPrimary;
+        isDark ? const Color(0x2EFFFFFF) : tokens.glassBorder;
 
     return Tooltip(
       message: isDark ? 'Ubah ke Mode Cerah' : 'Ubah ke Mode Gelap',
@@ -750,8 +715,8 @@ class _ThemeToggleButton extends ConsumerWidget {
               child: Icon(
                 isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
                 key: ValueKey(isDark),
-                size: 22,
-                color: iconColor,
+                size: 20,
+                color: tokens.textPrimary,
               ),
             ),
           ),
@@ -761,8 +726,8 @@ class _ThemeToggleButton extends ConsumerWidget {
   }
 }
 
-class _GlassFieldLabel extends StatelessWidget {
-  const _GlassFieldLabel({required this.label, required this.color});
+class _MinimalFieldLabel extends StatelessWidget {
+  const _MinimalFieldLabel({required this.label, required this.color});
 
   final String label;
   final Color color;
@@ -772,7 +737,7 @@ class _GlassFieldLabel extends StatelessWidget {
     return Text(
       label,
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
         color: color,
       ),

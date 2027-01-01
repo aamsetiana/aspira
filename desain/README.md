@@ -34,7 +34,7 @@ yang terkunci di bawah viewport mobile `390×844`. Warna status selalu berpasang
 | `mode-gelap.figcraft` | Salinan paksa mode Gelap — untuk render & pemeriksaan |
 | `mode-cerah.figcraft` | Salinan paksa mode Cerah (**Pearl Mauve Glass**) — untuk render & pemeriksaan |
 | `ekspor/` | PNG 2× tiap halaman, **Cerah** (`*.png`) dan **Gelap** (`*-gelap.png`) |
-| `aset/` | Enam foto contoh (Wikimedia Commons) + tiga citra satelit (Esri) + `KREDIT.md` (atribusi lisensi) |
+| `aset/` | Logo ASPIRA, enam foto contoh (Wikimedia Commons), tiga citra satelit (Esri) dan `KREDIT.md` (atribusi lisensi) |
 | `skrip/` | Skrip Python pembangun desain + perkakas audit/ekspor |
 
 ## Halaman
@@ -62,15 +62,21 @@ Untuk menjalankannya di FigCraft:
 | **Panel Admin · Desktop** | 04 · Layar Admin | `Dasbor admin` (1200×824) | Sidebar 4 menu aktif, pencarian cepat, 4 KPI (sorotan kaca mawar), 5 filter laporan, pemilihan aspirasi, modal `Ubah status` → `Status diperbarui`, modal `Tanggapan terkirim`, dan ganti mode Gelap/Cerah. |
 | **Panel Admin · Mobile** | 04 · Layar Admin | `Kelola laporan / compact` | Tab `Laporan ⇄ Aspirasi` + lembar bawah `Ubah status` & konfirmasi tanggapan. |
 
+### Logo ASPIRA
+
+Ikon aplikasi memakai huruf A putih dengan balon percakapan pada latar plum dari [gambar pilihan](aset/logo-aspira/konsep/aspira-awal.png).
+Logo horizontal mengikuti latar [cerah](aset/logo-aspira/aspira-horizontal-cerah.svg) atau [gelap](aset/logo-aspira/aspira-horizontal-gelap.svg).
+Di atas foto halaman Masuk, gunakan versi gelap pada kedua tema. Pertahankan rasio 776 × 200 dan ruang kosong bawaan logo.
+
 ### Pembuka logo otomatis 3 tahap — "Benih → Lahir → Mengendap"
 
 Tiga frame `390×844` di baris 0 halaman `03 · Layar Warga` (`bangun_pembuka()` di `skrip/page03.py`), semua dengan **nama layer identik** supaya `smartAnimate` mulus 60 fps. Pembuka kini **hanya menampilkan logo ASPIRA** — tanpa gelombang, tanpa orb layanan, tanpa kartu pratinjau. Berjalan sendiri tanpa tombol; **tidak ada jalan pintas ke Beranda** — satu-satunya jalan ke Beranda adalah tombol **`Masuk`** di layar Masuk.
 
 | Tahap | Frame | Yang terjadi |
 |---|---|---|
-| 1 | `Pembuka / compact` | **Benih:** logo kaca `60 px` masih kecil & miring (`-10°`, `0.62`), halo `196 px` redup, cincin rapat (`92/132 px`), bintang emas dekat pusat, judul redup (`0.30`), slogan belum tampak, progres `44 px`. |
-| 2 | `Pembuka 2 / compact` | **Lahir:** logo tumbuh ke `112 px` dan tegak, halo melebar `320 px`, cincin `184/252 px`, tiga bintang emas menyapu keluar, slogan muncul (`0.75`), progres `104 px`. |
-| 3 | `Pembuka 3 / compact` | **Mengendap:** logo mengendap sebagai aksen `PRIMER` (`96 px`), halo `356 px` penuh, cincin `216/290 px`, bintang di orbit terluar, progres `144 px` penuh, pil `Siap · Desa Cantilan`. |
+| 1 | `Pembuka / compact` | **Benih** · Logo selebar `76 px` mulai terlihat, halo `196 px` redup, cincin rapat (`92/132 px`), bintang emas dekat pusat, slogan belum tampak, progres `44 px`. |
+| 2 | `Pembuka 2 / compact` | **Lahir** · Logo tumbuh ke `216 px`, halo melebar `320 px`, cincin `184/252 px`, tiga bintang emas menyapu keluar, slogan muncul (`0.75`), progres `104 px`. |
+| 3 | `Pembuka 3 / compact` | **Mengendap** · Logo menetap di lebar `194 px`, halo `356 px` penuh, cincin `216/290 px`, bintang di orbit terluar, progres `144 px` penuh, pil `Siap · Desa Cantilan`. |
 
 Rantai perpindahan (semua `smartAnimate`, `EASE_SILK`):
 
@@ -82,10 +88,10 @@ Rantai perpindahan (semua `smartAnimate`, `EASE_SILK`):
 
 Total ± 3,3 detik dari aplikasi dibuka sampai halaman Masuk; mengetuk di mana saja mempercepat ke tahap berikutnya (tetap lewat `Masuk`, tidak pernah melompat ke Beranda).
 
-- **Lapisan visual:** 2 orb ambient (`layerBlur 76`), 2 cincin hairline, 1 halo gradien radial (`PRIMER` → transparan), 3 bintang orbit emas, 1 logo kaca (`backgroundBlur 18`), pil status, judul/slogan, bilah progres, petunjuk ketuk, kaki merek `ASPIRA · Desa Cantilan`.
+- **Lapisan visual** · Tiga cahaya ambient, dua cincin tipis, halo gradien radial, tiga bintang emas, logo vektor, pil status, slogan, bilah progres, petunjuk ketuk dan teks `ASPIRA · Desa Cantilan`.
 - **Layar Masuk:** hanya ada **`Masuk`** (→ `Beranda / compact`) dan tautan sekunder `Belum punya akun? Daftar` (→ `Daftar / compact`), plus `Lupa kata sandi?` (→ overlay). Tidak ada tombol lain yang melompat ke Beranda.
 
-Batas performa yang dijaga: hanya **1 node `backgroundBlur`** (logo) dan **2 orb `layerBlur` 76** per frame; cincin, bintang, halo, dan pil memakai gradien/rim hairline tanpa blur bersarang. `motion.timeline` halaman `03` diset `fps: 60, loop: false`.
+Logo vektor tampil langsung di atas cahaya ambient, tanpa blur tambahan. `motion.timeline` halaman `03` diset `fps: 60, loop: false`.
 
 Kurva animasi cepat, halus & bebas lag (tanpa pantulan berlebih):
 - `gerak/halus`: `cubic-bezier(0.22, 1.0, 0.36, 1.0)` (`280 ms`) — kedatangan layar & transisi hero ke detail.

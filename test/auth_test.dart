@@ -11,7 +11,9 @@ import 'package:aspira/features/auth/data/auth_repository.dart';
 import 'package:aspira/features/auth/data/supabase_auth_repository.dart';
 import 'package:aspira/features/auth/presentation/atur_ulang_sandi_page.dart';
 import 'package:aspira/features/auth/presentation/auth_validators.dart';
+import 'package:aspira/features/auth/presentation/masuk_page.dart';
 import 'package:aspira/shared/models/enums.dart';
+import 'package:aspira/shared/widgets/aspira_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -230,6 +232,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Lapor Warga dan Aspirasi'), findsOneWidget);
+      expect(
+        find.image(const AssetImage('assets/images/aspira-cerah.png')),
+        findsOneWidget,
+      );
       expect(find.text('Masuk Demo sebagai Warga'), findsNothing);
 
       authState.value = const AuthState(
@@ -256,12 +262,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Validasi saat kosong
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Masuk'));
       await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
       await tester.pumpAndSettle();
       expect(find.text('Email wajib diisi.'), findsOneWidget);
       expect(find.text('Kata sandi wajib diisi.'), findsOneWidget);
 
       // Toggle visibilitas kata sandi
+      await tester.ensureVisible(find.byTooltip('Tampilkan kata sandi'));
       expect(find.byTooltip('Tampilkan kata sandi'), findsOneWidget);
       await tester.tap(find.byTooltip('Tampilkan kata sandi'));
       await tester.pump();
@@ -271,6 +279,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'sari.wulandari@desa.id');
       await tester.enterText(fields.at(1), 'rahasia123');
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Masuk'));
       await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
@@ -340,6 +349,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Belum punya akun? Daftar'));
       await tester.tap(find.text('Belum punya akun? Daftar'));
       await tester.pumpAndSettle();
       expect(find.text('Buat akun warga baru'), findsOneWidget);
@@ -390,13 +400,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('ASPIRA'), findsOneWidget);
-        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.byType(AspiraOrbLogo), findsOneWidget);
+        expect(find.bySemanticsLabel('ASPIRA'), findsOneWidget);
+        expect(
+          find.image(const AssetImage('assets/images/foto-kota.jpg')),
+          findsNothing,
+        );
         expect(find.text('Selamat datang'), findsOneWidget);
         expect(find.text('Lupa kata sandi?'), findsOneWidget);
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+        expect(find.text('Atau lanjutkan dengan'), findsOneWidget);
         expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
         expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+        expect(find.textContaining('Warga dan Admin masuk lewat halaman ini'), findsNothing);
         expect(find.textContaining('Bukan untuk keadaan darurat'), findsNothing);
         expect(tester.takeException(), isNull);
 
@@ -404,13 +420,63 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byTooltip('Ubah ke Mode Cerah'), findsOneWidget);
-        expect(find.text('Suara warga,\nterjawab.'), findsOneWidget);
+        expect(find.byType(AspiraOrbLogo), findsOneWidget);
+        expect(
+          find.image(const AssetImage('assets/images/foto-kota.jpg')),
+          findsNothing,
+        );
         expect(find.text('Selamat datang'), findsOneWidget);
         expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
         expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
+
+    for (final entry in const <String, Size>{
+      'compact 360×800': Size(360, 800),
+      'compact 390×844': Size(390, 844),
+      'expanded 1280×800': Size(1280, 800),
+    }.entries) {
+      for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+        testWidgets(
+          'MasukPage bebas overflow (${entry.key}, ${mode.name})',
+          (tester) async {
+            tester.view.physicalSize = entry.value;
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+
+            final repo = InMemoryAuthRepository();
+            addTearDown(repo.dispose);
+
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [authRepositoryProvider.overrideWithValue(repo)],
+                child: MaterialApp(
+                  theme: buildLightTheme(),
+                  darkTheme: buildDarkTheme(),
+                  themeMode: mode,
+                  home: const MasukPage(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(find.byType(AspiraOrbLogo), findsOneWidget);
+            expect(
+              find.image(const AssetImage('assets/images/foto-kota.jpg')),
+              findsNothing,
+            );
+            expect(find.text('Selamat datang'), findsOneWidget);
+            expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+            expect(find.text('Atau lanjutkan dengan'), findsOneWidget);
+            expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
+            expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
 
     testWidgets(
       'MasukPage tombol Lanjutkan dengan Google langsung masuk ke Beranda',
@@ -426,6 +492,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Lanjutkan dengan Google'));
         await tester.tap(find.text('Lanjutkan dengan Google'));
         await tester.pumpAndSettle();
 
