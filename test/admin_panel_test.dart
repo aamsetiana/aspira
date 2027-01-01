@@ -619,18 +619,20 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
 
-          // Buka pratinjau foto layar penuh lalu tutup.
+          // Buka pratinjau foto di dalam jendela yang sama lalu kembali.
           await tester.ensureVisible(find.text('Perbesar'));
           await tester.tap(find.text('Perbesar'));
           await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsOneWidget);
           expect(find.text('Cubit untuk perbesar'), findsOneWidget);
           await tester.tap(find.byTooltip('Tutup pratinjau foto'));
           await tester.pumpAndSettle();
 
-          // Buka dialog peta layar penuh lalu tutup.
+          // Buka peta penuh di dalam jendela yang sama lalu kembali.
           await tester.ensureVisible(find.byTooltip('Perbesar peta lokasi'));
           await tester.tap(find.byTooltip('Perbesar peta lokasi'));
           await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsOneWidget);
           expect(find.text('Peta lokasi · #A-0142'), findsOneWidget);
           await tester.tap(find.byTooltip('Tutup peta'));
           await tester.pumpAndSettle();
@@ -702,6 +704,77 @@ void main() {
         find.text('Status Selesai bersifat final dan tidak dapat diubah lagi.'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Modal tinjau aduan mencegah tumpukan jendela & menjaga catatan saat beralih foto/peta',
+    (tester) async {
+      _setViewport(tester, const Size(1280, 800));
+      final authRepo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      final reportRepo = InMemoryReportRepository();
+      final aspirationRepo = InMemoryAspirationRepository();
+      addTearDown(authRepo.dispose);
+      addTearDown(reportRepo.dispose);
+      addTearDown(aspirationRepo.dispose);
+
+      final report = (await reportRepo.getReportDetail(
+        'rep-0142',
+      )).dataOrNull!;
+
+      await tester.pumpWidget(
+        _wrapAdmin(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  // Dua panggilan beruntun hanya boleh membuka satu jendela.
+                  showUbahStatusDialog(context, report: report);
+                  showUbahStatusDialog(context, report: report);
+                },
+                child: const Text('Buka Ganda'),
+              ),
+            ),
+          ),
+          authRepo: authRepo,
+          reportRepo: reportRepo,
+          aspirationRepo: aspirationRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Buka Ganda'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextFormField),
+        'Lampu sudah dicek petugas lapangan.',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Perbesar'));
+      await tester.tap(find.text('Perbesar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup pratinjau foto'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byTooltip('Perbesar peta lokasi'));
+      await tester.tap(find.byTooltip('Perbesar peta lokasi'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup peta'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Lampu sudah dicek petugas lapangan.'),
+        findsOneWidget,
+      );
+      expect(find.byType(Dialog), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

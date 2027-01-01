@@ -685,19 +685,57 @@ class AdminCompactReportCard extends StatelessWidget {
   }
 }
 
+Object? _activeQuickSearchToken;
+WeakReference<NavigatorState>? _activeQuickSearchNavigator;
+
+bool _hasActiveQuickSearchDialog() {
+  if (_activeQuickSearchToken == null) return false;
+  final nav = _activeQuickSearchNavigator?.target;
+  if (nav == null || !nav.mounted) {
+    _activeQuickSearchToken = null;
+    _activeQuickSearchNavigator = null;
+    return false;
+  }
+  return true;
+}
+
 /// Membuka modal pencarian cepat Admin untuk mencari laporan & aspirasi rill.
-Future<void> showAdminQuickSearchDialog(BuildContext context) {
-  final parentContext = context;
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _AdminQuickSearchDialog(parentContext: parentContext),
+Future<void> showAdminQuickSearchDialog(BuildContext context) async {
+  if (_hasActiveQuickSearchDialog()) return;
+  final token = Object();
+  _activeQuickSearchToken = token;
+  _activeQuickSearchNavigator = WeakReference(
+    Navigator.of(context, rootNavigator: true),
   );
+  final parentContext = context;
+  Report? selectedReport;
+  try {
+    selectedReport = await showDialog<Report>(
+      context: context,
+      builder: (_) => _AdminQuickSearchDialog(
+        parentContext: parentContext,
+        instanceToken: token,
+      ),
+    );
+  } finally {
+    if (identical(_activeQuickSearchToken, token)) {
+      _activeQuickSearchToken = null;
+      _activeQuickSearchNavigator = null;
+    }
+  }
+  if (selectedReport != null && context.mounted) {
+    await showUbahStatusDialog(context, report: selectedReport);
+  }
 }
 
 class _AdminQuickSearchDialog extends ConsumerStatefulWidget {
-  const _AdminQuickSearchDialog({required this.parentContext});
+  const _AdminQuickSearchDialog({
+    required this.parentContext,
+    required this.instanceToken,
+  });
 
   final BuildContext parentContext;
+  final Object instanceToken;
 
   @override
   ConsumerState<_AdminQuickSearchDialog> createState() =>
@@ -710,6 +748,10 @@ class _AdminQuickSearchDialogState
 
   @override
   void dispose() {
+    if (identical(_activeQuickSearchToken, widget.instanceToken)) {
+      _activeQuickSearchToken = null;
+      _activeQuickSearchNavigator = null;
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -842,12 +884,7 @@ class _AdminQuickSearchDialogState
                         'Laporan ${r.kode ?? r.id} · ${r.kategori.label}',
                     subtitle:
                         '${r.alamat ?? r.deskripsi} · ${r.status.label}',
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      if (widget.parentContext.mounted) {
-                        showUbahStatusDialog(widget.parentContext, report: r);
-                      }
-                    },
+                    onTap: () => Navigator.of(context).pop(r),
                   ),
                   const SizedBox(height: 8),
                 ],
