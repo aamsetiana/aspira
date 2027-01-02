@@ -1,13 +1,14 @@
 // ============================================================================
 // ASPIRA — Shell navigasi adaptif 3 bentuk (RANCANGAN §3.4 & §7)
 // ----------------------------------------------------------------------------
-//   compact  (< 600 px)  → Floating Glass Dock (Warga & Admin)
+//   compact  (< 600 px)  → Floating Glass Dock dengan kapsul geser halus
 //   medium   (600–840)   → NavigationRail kiri
-//   expanded (>= 840)    → Sidebar kaca permanen (240 px)
+//   expanded (>= 840)    → Sidebar kaca permanen (240 px) dengan indikator aktif
 // ============================================================================
 
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -117,14 +118,22 @@ class AppShell extends ConsumerWidget {
     required this.isAdmin,
     required this.currentLocation,
     required this.child,
+    this.navigationShell,
     super.key,
   });
 
   final bool isAdmin;
   final String currentLocation;
   final Widget child;
+  final StatefulNavigationShell? navigationShell;
 
   int _selectedIndex(List<_NavItem> items) {
+    final shell = navigationShell;
+    if (shell != null &&
+        shell.currentIndex >= 0 &&
+        shell.currentIndex < items.length) {
+      return shell.currentIndex;
+    }
     for (var i = 0; i < items.length; i++) {
       final route = items[i].route;
       if (currentLocation == route) return i;
@@ -137,12 +146,27 @@ class AppShell extends ConsumerWidget {
     return 0;
   }
 
+  void _onDestinationTap(
+    BuildContext context,
+    List<_NavItem> items,
+    int index,
+  ) {
+    HapticFeedback.selectionClick();
+    final shell = navigationShell;
+    if (shell != null) {
+      shell.goBranch(index, initialLocation: index == shell.currentIndex);
+      return;
+    }
+    GoRouter.maybeOf(context)?.go(items[index].route);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = isAdmin ? _adminItems : _wargaItems;
     final selectedIndex = _selectedIndex(items);
     final tokens = AspiraThemeTokens.of(context);
     final profile = isAdmin ? ref.watch(currentProfileProvider) : null;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return ResponsiveBuilder(
       builder: (context, size) {
@@ -150,20 +174,37 @@ class AppShell extends ConsumerWidget {
           if (!isAdmin) {
             final hideDock = currentLocation.startsWith('/laporan/');
             return Scaffold(
-              extendBody: !hideDock,
+              extendBody: true,
+              resizeToAvoidBottomInset: false,
               body: child,
-              bottomNavigationBar: hideDock
-                  ? null
-                  : _WargaGlassDock(items: items, selectedIndex: selectedIndex),
+              bottomNavigationBar: IgnorePointer(
+                ignoring: hideDock,
+                child: AnimatedSlide(
+                  offset: hideDock ? const Offset(0, 1.35) : Offset.zero,
+                  duration: Duration(milliseconds: reduceMotion ? 120 : 240),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: hideDock ? 0.0 : 1.0,
+                    duration: Duration(milliseconds: reduceMotion ? 120 : 200),
+                    child: _WargaGlassDock(
+                      items: items,
+                      selectedIndex: selectedIndex,
+                      onSelect: (i) => _onDestinationTap(context, items, i),
+                    ),
+                  ),
+                ),
+              ),
             );
           }
 
           return Scaffold(
             extendBody: true,
+            resizeToAvoidBottomInset: false,
             body: child,
             bottomNavigationBar: _AdminGlassDock(
               items: items,
               selectedIndex: selectedIndex,
+              onSelect: (i) => _onDestinationTap(context, items, i),
             ),
           );
         }
@@ -177,7 +218,7 @@ class AppShell extends ConsumerWidget {
                   selectedIndex: selectedIndex,
                   labelType: NavigationRailLabelType.all,
                   onDestinationSelected: (i) =>
-                      GoRouter.maybeOf(context)?.go(items[i].route),
+                      _onDestinationTap(context, items, i),
                   leading: Padding(
                     padding: const EdgeInsets.only(top: 16, bottom: 12),
                     child: ClipRRect(
@@ -252,71 +293,10 @@ class AppShell extends ConsumerWidget {
                           ),
                         ),
                         for (var i = 0; i < items.length; i++)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 3,
-                            ),
-                            child: Material(
-                              color: i == selectedIndex
-                                  ? tokens.sidebarActiveBg
-                                  : Colors.transparent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                side: BorderSide(
-                                  color: i == selectedIndex
-                                      ? tokens.glassBorder
-                                      : Colors.transparent,
-                                ),
-                              ),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () => GoRouter.maybeOf(
-                                  context,
-                                )?.go(items[i].route),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          i == selectedIndex
-                                              ? items[i].selectedIcon
-                                              : items[i].icon,
-                                          size: 20,
-                                          color: i == selectedIndex
-                                              ? tokens.sidebarActiveFg
-                                              : tokens.sidebarInactiveFg,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            items[i].label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              color: i == selectedIndex
-                                                  ? tokens.sidebarActiveFg
-                                                  : tokens.sidebarInactiveFg,
-                                              fontWeight: i == selectedIndex
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          _SidebarNavItem(
+                            item: items[i],
+                            active: i == selectedIndex,
+                            onTap: () => _onDestinationTap(context, items, i),
                           ),
                         if (isAdmin) ...[
                           const Spacer(),
@@ -324,9 +304,7 @@ class AppShell extends ConsumerWidget {
                             padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                             child: _AdminSidebarFooterCard(
                               name: profile?.nama ?? 'Admin',
-                              onTap: () => GoRouter.maybeOf(
-                                context,
-                              )?.go(Routes.adminPengaturan),
+                              onTap: () => _onDestinationTap(context, items, 3),
                             ),
                           ),
                         ],
@@ -341,6 +319,82 @@ class AppShell extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _SidebarNavItem extends StatelessWidget {
+  const _SidebarNavItem({
+    required this.item,
+    required this.active,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final duration = Duration(milliseconds: reduceMotion ? 100 : 220);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: active ? tokens.sidebarActiveBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: active ? tokens.glassBorder : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              children: [
+                AnimatedScale(
+                  scale: active && !reduceMotion ? 1.06 : 1.0,
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    active ? item.selectedIcon : item.icon,
+                    size: 20,
+                    color: active
+                        ? tokens.sidebarActiveFg
+                        : tokens.sidebarInactiveFg,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AnimatedDefaultTextStyle(
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: active
+                          ? tokens.sidebarActiveFg
+                          : tokens.sidebarInactiveFg,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    child: Text(item.label),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -426,14 +480,22 @@ class _AdminSidebarFooterCard extends StatelessWidget {
 }
 
 class _AdminGlassDock extends StatelessWidget {
-  const _AdminGlassDock({required this.items, required this.selectedIndex});
+  const _AdminGlassDock({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
 
   final List<_NavItem> items;
   final int selectedIndex;
+  final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final pillDuration = Duration(milliseconds: reduceMotion ? 120 : 280);
+    final microDuration = Duration(milliseconds: reduceMotion ? 100 : 220);
 
     return SafeArea(
       top: false,
@@ -456,71 +518,98 @@ class _AdminGlassDock extends StatelessWidget {
               filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
               child: Container(
                 height: 68,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                 decoration: BoxDecoration(
                   color: tokens.dockBg,
                   borderRadius: BorderRadius.circular(34),
                   border: Border.all(color: tokens.dockBorder),
                 ),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < items.length; i++)
-                      Expanded(
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(26),
-                            onTap: () =>
-                                GoRouter.maybeOf(context)?.go(items[i].route),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                              height: 52,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final slotWidth = constraints.maxWidth / items.length;
+                    return Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: pillDuration,
+                          curve: Curves.easeOutCubic,
+                          left: selectedIndex * slotWidth,
+                          top: 0,
+                          bottom: 0,
+                          width: slotWidth,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              key: const ValueKey('admin-dock-pill'),
                               decoration: BoxDecoration(
-                                color: i == selectedIndex
-                                    ? tokens.dockActiveBg
-                                    : Colors.transparent,
+                                color: tokens.dockActiveBg,
                                 borderRadius: BorderRadius.circular(26),
                                 border: Border.all(
-                                  color: i == selectedIndex
-                                      ? tokens.dockActiveBorder
-                                      : Colors.transparent,
+                                  color: tokens.dockActiveBorder,
                                 ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    i == selectedIndex
-                                        ? items[i].selectedIcon
-                                        : items[i].icon,
-                                    size: 22,
-                                    color: i == selectedIndex
-                                        ? tokens.dockActiveFg
-                                        : tokens.dockInactiveFg,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    items[i].shortLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: i == selectedIndex
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                      color: i == selectedIndex
-                                          ? tokens.dockActiveFg
-                                          : tokens.dockInactiveFg,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                        Positioned.fill(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < items.length; i++)
+                                Expanded(
+                                  child: Material(
+                                    key: ValueKey('admin-dock-item-$i'),
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(26),
+                                      onTap: () => onSelect(i),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          AnimatedScale(
+                                            scale: i == selectedIndex &&
+                                                    !reduceMotion
+                                                ? 1.06
+                                                : 1.0,
+                                            duration: microDuration,
+                                            curve: Curves.easeOutCubic,
+                                            child: Icon(
+                                              i == selectedIndex
+                                                  ? items[i].selectedIcon
+                                                  : items[i].icon,
+                                              size: 22,
+                                              color: i == selectedIndex
+                                                  ? tokens.dockActiveFg
+                                                  : tokens.dockInactiveFg,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          AnimatedDefaultTextStyle(
+                                            duration: microDuration,
+                                            curve: Curves.easeOutCubic,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: i == selectedIndex
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                              color: i == selectedIndex
+                                                  ? tokens.dockActiveFg
+                                                  : tokens.dockInactiveFg,
+                                            ),
+                                            child: Text(items[i].shortLabel),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -531,15 +620,57 @@ class _AdminGlassDock extends StatelessWidget {
   }
 }
 
-class _WargaGlassDock extends StatelessWidget {
-  const _WargaGlassDock({required this.items, required this.selectedIndex});
+class _WargaGlassDock extends StatefulWidget {
+  const _WargaGlassDock({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
 
   final List<_NavItem> items;
   final int selectedIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  State<_WargaGlassDock> createState() => _WargaGlassDockState();
+}
+
+class _WargaGlassDockState extends State<_WargaGlassDock> {
+  int _lastSideIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selectedIndex != 2) {
+      _lastSideIndex = widget.selectedIndex;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _WargaGlassDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedIndex != 2) {
+      _lastSideIndex = widget.selectedIndex;
+    }
+  }
+
+  double _pillLeftFor(int index, double sideWidth) {
+    return switch (index) {
+      0 => 0,
+      1 => sideWidth,
+      3 => 2 * sideWidth + 64,
+      4 => 3 * sideWidth + 64,
+      _ => _pillLeftFor(_lastSideIndex, sideWidth),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final pillDuration = Duration(milliseconds: reduceMotion ? 120 : 280);
+    final microDuration = Duration(milliseconds: reduceMotion ? 100 : 220);
+    final onLapor = widget.selectedIndex == 2;
 
     return SafeArea(
       top: false,
@@ -562,99 +693,187 @@ class _WargaGlassDock extends StatelessWidget {
               filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
               child: Container(
                 height: 68,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                 decoration: BoxDecoration(
                   color: tokens.dockBg,
                   borderRadius: BorderRadius.circular(34),
                   border: Border.all(color: tokens.dockBorder),
                 ),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < items.length; i++)
-                      if (items[i].route == Routes.lapor)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Tooltip(
-                            message: 'Buat laporan baru',
-                            child: Material(
-                              color: tokens.accent,
-                              shape: const CircleBorder(),
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () => GoRouter.maybeOf(
-                                  context,
-                                )?.go(items[i].route),
-                                child: SizedBox(
-                                  width: 52,
-                                  height: 52,
-                                  child: Icon(
-                                    Icons.add_rounded,
-                                    size: 28,
-                                    color: tokens.onAccent,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(26),
-                              onTap: () => GoRouter.maybeOf(
-                                context,
-                              )?.go(items[i].route),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 240),
-                                curve: Curves.easeOutCubic,
-                                height: 52,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const centerSlot = 64.0;
+                    final sideWidth = (constraints.maxWidth - centerSlot) / 4;
+                    final pillLeft = _pillLeftFor(
+                      onLapor ? _lastSideIndex : widget.selectedIndex,
+                      sideWidth,
+                    );
+
+                    return Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: pillDuration,
+                          curve: Curves.easeOutCubic,
+                          left: pillLeft,
+                          top: 0,
+                          bottom: 0,
+                          width: sideWidth,
+                          child: IgnorePointer(
+                            child: AnimatedOpacity(
+                              opacity: onLapor ? 0.0 : 1.0,
+                              duration: const Duration(milliseconds: 180),
+                              child: DecoratedBox(
+                                key: const ValueKey('warga-dock-pill'),
                                 decoration: BoxDecoration(
-                                  color: i == selectedIndex
-                                      ? tokens.dockActiveBg
-                                      : Colors.transparent,
+                                  color: tokens.dockActiveBg,
                                   borderRadius: BorderRadius.circular(26),
                                   border: Border.all(
-                                    color: i == selectedIndex
-                                        ? tokens.dockActiveBorder
-                                        : Colors.transparent,
+                                    color: tokens.dockActiveBorder,
                                   ),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      i == selectedIndex
-                                          ? items[i].selectedIcon
-                                          : items[i].icon,
-                                      size: 22,
-                                      color: i == selectedIndex
-                                          ? tokens.dockActiveFg
-                                          : tokens.dockInactiveFg,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      items[i].shortLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: i == selectedIndex
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: i == selectedIndex
-                                            ? tokens.dockActiveFg
-                                            : tokens.dockInactiveFg,
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ),
                           ),
                         ),
-                  ],
+                        Positioned.fill(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              for (var i = 0; i < widget.items.length; i++)
+                                if (widget.items[i].route == Routes.lapor)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    child: Tooltip(
+                                      message: 'Buat laporan baru',
+                                      child: AnimatedScale(
+                                        scale: onLapor && !reduceMotion
+                                            ? 1.06
+                                            : 1.0,
+                                        duration: microDuration,
+                                        curve: Curves.easeOutCubic,
+                                        child: AnimatedContainer(
+                                          duration: microDuration,
+                                          curve: Curves.easeOutCubic,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            boxShadow: onLapor
+                                                ? [
+                                                    BoxShadow(
+                                                      color: tokens.accent
+                                                          .withValues(
+                                                            alpha: tokens.isDark
+                                                                ? 0.34
+                                                                : 0.28,
+                                                          ),
+                                                      blurRadius: 14,
+                                                      offset: const Offset(
+                                                        0,
+                                                        6,
+                                                      ),
+                                                    ),
+                                                  ]
+                                                : null,
+                                          ),
+                                          child: Material(
+                                            color: tokens.accent,
+                                            shape: CircleBorder(
+                                              side: BorderSide(
+                                                color: onLapor
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.48,
+                                                      )
+                                                    : Colors.transparent,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                            child: InkWell(
+                                              customBorder:
+                                                  const CircleBorder(),
+                                              onTap: () => widget.onSelect(i),
+                                              child: SizedBox(
+                                                width: 52,
+                                                height: 52,
+                                                child: Icon(
+                                                  Icons.add_rounded,
+                                                  size: 28,
+                                                  color: tokens.onAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Expanded(
+                                    child: Material(
+                                      key: ValueKey('warga-dock-item-$i'),
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(26),
+                                        onTap: () => widget.onSelect(i),
+                                        child: SizedBox.expand(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              AnimatedScale(
+                                                scale: i == widget.selectedIndex &&
+                                                        !reduceMotion
+                                                    ? 1.06
+                                                    : 1.0,
+                                                duration: microDuration,
+                                                curve: Curves.easeOutCubic,
+                                                child: Icon(
+                                                  i == widget.selectedIndex
+                                                      ? widget
+                                                            .items[i]
+                                                            .selectedIcon
+                                                      : widget.items[i].icon,
+                                                  size: 22,
+                                                  color:
+                                                      i == widget.selectedIndex
+                                                          ? tokens.dockActiveFg
+                                                          : tokens
+                                                                .dockInactiveFg,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              AnimatedDefaultTextStyle(
+                                                duration: microDuration,
+                                                curve: Curves.easeOutCubic,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight:
+                                                      i == widget.selectedIndex
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w500,
+                                                  color:
+                                                      i == widget.selectedIndex
+                                                          ? tokens.dockActiveFg
+                                                          : tokens
+                                                                .dockInactiveFg,
+                                                ),
+                                                child: Text(
+                                                  widget.items[i].shortLabel,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

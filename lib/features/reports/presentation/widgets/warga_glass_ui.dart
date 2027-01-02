@@ -6,6 +6,9 @@
 // Tidak mengimpor supabase_flutter dan menjaga area sentuh >= 48 dp.
 // ============================================================================
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -181,16 +184,21 @@ class WargaGlassIconButton extends StatelessWidget {
   }
 }
 
-/// Avatar inisial warga (maksimal 2 huruf).
+/// Avatar warga: mendukung pratinjau bytes lokal, data URI base64, URL foto
+/// publik (`CachedNetworkImage`), serta cadangan inisial (maksimal 2 huruf).
 class WargaInitialsAvatar extends StatelessWidget {
   const WargaInitialsAvatar({
     required this.name,
     this.size = 44,
+    this.avatarUrl,
+    this.avatarBytes,
     super.key,
   });
 
   final String name;
   final double size;
+  final String? avatarUrl;
+  final Uint8List? avatarBytes;
 
   String get _initials {
     final parts = name
@@ -203,10 +211,20 @@ class WargaInitialsAvatar extends StatelessWidget {
     return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
   }
 
+  Uint8List? _decodeDataUri(String url) {
+    final commaIdx = url.indexOf(',');
+    if (commaIdx < 0) return null;
+    try {
+      return base64Decode(url.substring(commaIdx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = WargaPalette.of(context);
-    return Container(
+    final initialsView = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -223,6 +241,52 @@ class WargaInitialsAvatar extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
+    );
+
+    Widget? photo;
+    final directBytes = avatarBytes;
+    final url = avatarUrl?.trim();
+    if (directBytes != null && directBytes.isNotEmpty) {
+      photo = Image.memory(
+        directBytes,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => initialsView,
+      );
+    } else if (url != null && url.startsWith('data:image/')) {
+      final decoded = _decodeDataUri(url);
+      if (decoded != null && decoded.isNotEmpty) {
+        photo = Image.memory(
+          decoded,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => initialsView,
+        );
+      }
+    } else if (url != null &&
+        (url.startsWith('http://') || url.startsWith('https://'))) {
+      photo = CachedNetworkImage(
+        imageUrl: url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => initialsView,
+        errorWidget: (_, _, _) => initialsView,
+      );
+    }
+
+    if (photo == null) return initialsView;
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: p.accent.withValues(alpha: 0.45)),
+      ),
+      child: ClipOval(child: photo),
     );
   }
 }

@@ -2,6 +2,8 @@
 // ASPIRA — Uji Autentikasi, Validator, Layar Pembuka/Masuk/Daftar & Redirect
 // ============================================================================
 
+import 'dart:typed_data';
+
 import 'package:aspira/app/app.dart';
 import 'package:aspira/app/router.dart';
 import 'package:aspira/app/theme.dart';
@@ -837,5 +839,87 @@ void main() {
         );
       }
     }
+  });
+
+  group('Edit Profil Warga (Helper & Repository)', () {
+    test('normalizeOptionalProfileText dan extractAvatarStoragePath bekerja benar', () {
+      expect(normalizeOptionalProfileText(null), isNull);
+      expect(normalizeOptionalProfileText('   '), isNull);
+      expect(normalizeOptionalProfileText('  abc  '), 'abc');
+
+      expect(extractAvatarStoragePath(null), isNull);
+      expect(extractAvatarStoragePath('https://example.com/photo.jpg'), isNull);
+      expect(
+        extractAvatarStoragePath(
+          'https://abc.supabase.co/storage/v1/object/public/avatars/uid-1/avatar_123.jpg?t=99',
+        ),
+        'uid-1/avatar_123.jpg',
+      );
+      expect(
+        extractAvatarStoragePath(
+          'https://abc.supabase.co/storage/v1/object/public/avatars/uid-1/foto%20profil.jpg#top',
+        ),
+        'uid-1/foto profil.jpg',
+      );
+    });
+
+    test('InMemoryAuthRepository.updateProfile memperbarui nama, email, dan avatar tanpa mengubah peran', () async {
+      final loggedOutRepo = InMemoryAuthRepository();
+      addTearDown(loggedOutRepo.dispose);
+      final unauthRes = await loggedOutRepo.updateProfile(
+        const UpdateProfileInput(
+          nama: 'Warga Tanpa Sesi',
+          email: 'warga@desa.id',
+        ),
+      );
+      expect(unauthRes.isFailure, isTrue);
+      expect(unauthRes.errorOrNull?.kind, ErrorKind.unauthorized);
+
+      final repo = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoWarga,
+      );
+      addTearDown(repo.dispose);
+
+      final badNameRes = await repo.updateProfile(
+        const UpdateProfileInput(nama: 'A', email: 'sari@desa.id'),
+      );
+      expect(badNameRes.isFailure, isTrue);
+      expect(badNameRes.errorOrNull?.kind, ErrorKind.validation);
+
+      final badEmailRes = await repo.updateProfile(
+        const UpdateProfileInput(nama: 'Sari Mulyani', email: 'bukan-email'),
+      );
+      expect(badEmailRes.isFailure, isTrue);
+      expect(badEmailRes.errorOrNull?.kind, ErrorKind.validation);
+
+      final avatarBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]);
+      final okRes = await repo.updateProfile(
+        UpdateProfileInput(
+          nama: '  Sari Mulyani  ',
+          email: '  Sari.Mulyani@Desa.ID ',
+          newAvatarBytes: avatarBytes,
+        ),
+      );
+      expect(okRes.isSuccess, isTrue);
+      final updated = okRes.dataOrNull!.profile;
+      expect(okRes.dataOrNull!.pendingEmailConfirmation, isNull);
+      expect(updated.nama, 'Sari Mulyani');
+      expect(updated.email, 'sari.mulyani@desa.id');
+      expect(updated.peran, UserRole.warga);
+      expect(updated.avatarUrl, startsWith('data:image/jpeg;base64,'));
+      expect(updated.diperbaruiPada, isNotNull);
+
+      final clearedRes = await repo.updateProfile(
+        const UpdateProfileInput(
+          nama: 'Sari Mulyani',
+          email: 'sari.mulyani@desa.id',
+          removeAvatar: true,
+        ),
+      );
+      expect(clearedRes.isSuccess, isTrue);
+      final cleared = clearedRes.dataOrNull!.profile;
+      expect(cleared.avatarUrl, isNull);
+      expect(cleared.peran, UserRole.warga);
+    });
   });
 }

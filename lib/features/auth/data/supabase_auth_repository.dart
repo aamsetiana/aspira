@@ -18,8 +18,43 @@ import 'package:url_launcher/url_launcher.dart' show closeInAppWebView;
 import '../../../core/errors.dart';
 import '../../../core/result.dart';
 import '../../../core/supabase.dart';
+import '../../../services/camera_service.dart';
+import '../../../services/jpeg_exif_stripper.dart';
 import '../../../shared/models/models.dart';
+import '../presentation/auth_validators.dart';
 import 'auth_repository.dart';
+
+/// Mengekstrak jalur objek di bucket `avatars` dari URL publik Supabase
+/// Storage. Mengembalikan `null` jika URL bukan milik bucket tersebut.
+String? extractAvatarStoragePath(String? publicUrl) {
+  final raw = publicUrl?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  const marker = '/storage/v1/object/public/avatars/';
+  final idx = raw.indexOf(marker);
+  if (idx < 0) return null;
+  var path = raw.substring(idx + marker.length);
+  final queryIdx = path.indexOf('?');
+  if (queryIdx >= 0) path = path.substring(0, queryIdx);
+  final fragIdx = path.indexOf('#');
+  if (fragIdx >= 0) path = path.substring(0, fragIdx);
+  if (path.isEmpty) return null;
+  try {
+    return Uri.decodeFull(path);
+  } catch (_) {
+    return path;
+  }
+}
+
+bool _isMissingProfileColumnError(Object error) {
+  return error is PostgrestException &&
+      (error.code == '42703' || error.code == 'PGRST204');
+}
+
+String? _readMetadataString(Map<String, dynamic>? metadata, String key) {
+  final value = metadata?[key];
+  if (value is! String) return null;
+  return normalizeOptionalProfileText(value);
+}
 
 /// Mengambil nama tampilan yang aman (2..80 karakter) dari metadata OAuth/auth
 /// atau bagian lokal email, dengan fallback `'Warga'`.
@@ -73,6 +108,11 @@ bool isNormalInAppOAuthDismissal({
     shouldDismissOAuthInAppBrowser(isWeb: isWeb, platform: platform);
 
 class SupabaseAuthRepository implements AuthRepository {
+  static const String avatarBucket = 'avatars';
+  static const String _fullProfileColumns =
+      'id, nama, peran, dibuat_pada, avatar_url, diperbarui_pada';
+  static const String _baseProfileColumns = 'id, nama, peran, dibuat_pada';
+
   SupabaseAuthRepository(this._client) {
     _controller = StreamController<Profile?>.broadcast();
     _subscription = _client.auth.onAuthStateChange.listen(
@@ -140,29 +180,66 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   Future<Profile> _fetchProfile(User user) async {
-    final row = await _client
-        .from('profiles')
-        .select('id, nama, peran, dibuat_pada')
-        .eq('id', user.id)
-        .maybeSingle();
+    Map<String, Object?>? row;
+    bool usedMetadataFallback = false;
+    try {
+      final fetched = await _client
+          .from('profiles')
+          .select(_fullProfileColumns)
+          .eq('id', user.id)
+          .maybeSingle();
+      if (fetched != null) {
+        row = Map<String, Object?>.from(fetched);
+      }
+    } catch (error) {
+      if (!_isMissingProfileColumnError(error)) rethrow;
+      usedMetadataFallback = true;
+      final fetched = await _client
+          .from('profiles')
+          .select(_baseProfileColumns)
+          .eq('id', user.id)
+          .maybeSingle();
+      if (fetched != null) {
+        row = Map<String, Object?>.from(fetched);
+      }
+    }
 
+    final metadata = user.userMetadata;
     if (row == null) {
       return Profile(
         id: user.id,
         nama: resolveProfileDisplayName(
-          metadata: user.userMetadata,
+          metadata: metadata,
           email: user.email,
         ),
         peran: UserRole.warga,
         dibuatPada: DateTime.now(),
         email: user.email,
+        avatarUrl: _readMetadataString(metadata, 'avatar_url'),
       );
     }
 
+    if (usedMetadataFallback) {
+      return Profile.fromJson({
+        ...row,
+        'email': user.email,
+        'avatar_url': _readMetadataString(metadata, 'avatar_url'),
+      });
+    }
+
     return Profile.fromJson({
-      ...Map<String, Object?>.from(row),
+      ...row,
       'email': user.email,
     });
+  }
+
+  Future<void> _bestEffortRemoveAvatar(String? path) async {
+    if (path == null || path.isEmpty) return;
+    try {
+      await _client.storage.from(avatarBucket).remove([path]);
+    } catch (_) {
+      // Pembersihan avatar lama bersifat best-effort.
+    }
   }
 
   @override
@@ -316,6 +393,213 @@ class SupabaseAuthRepository implements AuthRepository {
     } catch (error) {
       return Failure(mapError(error));
     }
+  }
+
+  @override
+  Future<Result<ProfileUpdateResult>> updateProfile(
+    UpdateProfileInput input,
+  ) async {
+    final namaErr = AuthValidators.validateNama(input.nama);
+    final emailErr = AuthValidators.validateEmail(input.email);
+    final firstError = namaErr ?? emailErr;
+    if (firstError != null) {
+      return Failure(
+        AppError(kind: ErrorKind.validation, message: firstError),
+      );
+    }
+
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.unauthorized,
+          message: 'Sesi tidak aktif. Silakan masuk kembali.',
+        ),
+      );
+    }
+
+    final cleanNama = input.nama.trim();
+    final cleanEmail = input.email.trim().toLowerCase();
+    final currentEmail = (user.email ?? '').trim().toLowerCase();
+    final previousAvatarUrl = _current?.avatarUrl ??
+        _readMetadataString(user.userMetadata, 'avatar_url');
+
+    String? nextAvatarUrl = previousAvatarUrl;
+    String? uploadedPath;
+
+    if (input.removeAvatar) {
+      nextAvatarUrl = null;
+    } else if (input.newAvatarBytes != null &&
+        input.newAvatarBytes!.isNotEmpty) {
+      var bytes = input.newAvatarBytes!;
+      if (!isJpegBytes(bytes)) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: 'unsupported_image_format',
+            message:
+                'Format foto profil harus JPEG (.jpg/.jpeg) agar bebas metadata EXIF.',
+          ),
+        );
+      }
+      try {
+        bytes = stripJpegExif(bytes);
+      } on FormatException catch (error) {
+        return Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: 'invalid_jpeg',
+            message: 'Berkas foto profil rusak atau tidak dapat diproses.',
+            cause: error,
+          ),
+        );
+      }
+      if (hasExifOrMetadata(bytes)) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: 'exif_strip_failed',
+            message:
+                'Metadata EXIF gagal dihapus dari foto profil. Pilih foto lain.',
+          ),
+        );
+      }
+      if (bytes.length > PickedPhoto.hardMaxBytes) {
+        return const Failure(
+          AppError(
+            kind: ErrorKind.validation,
+            code: 'photo_too_large',
+            message:
+                'Ukuran foto profil melebihi batas 500 KB setelah dikompresi.',
+          ),
+        );
+      }
+
+      uploadedPath =
+          '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      try {
+        await _client.storage.from(avatarBucket).uploadBinary(
+              uploadedPath,
+              bytes,
+              fileOptions: const FileOptions(
+                contentType: 'image/jpeg',
+                upsert: true,
+              ),
+            );
+        nextAvatarUrl =
+            _client.storage.from(avatarBucket).getPublicUrl(uploadedPath);
+      } on StorageException catch (error) {
+        final msg = error.message.toLowerCase();
+        if (error.statusCode == '404' || msg.contains('bucket not found')) {
+          return Failure(
+            AppError(
+              kind: ErrorKind.storage,
+              code: error.statusCode,
+              message:
+                  'Bucket foto profil belum tersedia di Supabase. Jalankan migrasi 0011_warga_profile_fields.sql terlebih dahulu.',
+              cause: error,
+            ),
+          );
+        }
+        return Failure(mapError(error));
+      } catch (error) {
+        return Failure(mapError(error));
+      }
+    }
+
+    // `peran` sengaja TIDAK pernah dikirim dari klien (dijaga RLS & trigger).
+    final payload = <String, Object?>{
+      'nama': cleanNama,
+      'avatar_url': nextAvatarUrl,
+    };
+
+    Profile savedProfile;
+    try {
+      final updated = await _client
+          .from('profiles')
+          .update(payload)
+          .eq('id', user.id)
+          .select(_fullProfileColumns)
+          .single();
+
+      savedProfile = Profile.fromJson({
+        ...Map<String, Object?>.from(updated),
+        'email': user.email,
+      });
+    } catch (error) {
+      if (_isMissingProfileColumnError(error)) {
+        try {
+          await _client
+              .from('profiles')
+              .update({'nama': cleanNama})
+              .eq('id', user.id);
+
+          final authRes = await _client.auth.updateUser(
+            UserAttributes(
+              data: <String, Object?>{
+                'nama': cleanNama,
+                'avatar_url': nextAvatarUrl,
+              },
+            ),
+          );
+
+          final base = _current ?? await _fetchProfile(authRes.user ?? user);
+          savedProfile = base.copyWith(
+            nama: cleanNama,
+            avatarUrl: nextAvatarUrl,
+            email: authRes.user?.email ?? user.email,
+            diperbaruiPada: DateTime.now(),
+          );
+        } catch (fallbackError) {
+          if (uploadedPath != null) {
+            unawaited(_bestEffortRemoveAvatar(uploadedPath));
+          }
+          return Failure(mapError(fallbackError));
+        }
+      } else {
+        if (uploadedPath != null) {
+          unawaited(_bestEffortRemoveAvatar(uploadedPath));
+        }
+        return Failure(mapError(error));
+      }
+    }
+
+    final oldPath = extractAvatarStoragePath(previousAvatarUrl);
+    if ((uploadedPath != null || input.removeAvatar) &&
+        oldPath != null &&
+        oldPath != uploadedPath) {
+      unawaited(_bestEffortRemoveAvatar(oldPath));
+    }
+
+    _current = savedProfile;
+    _controller.add(_current);
+
+    String? pendingEmailConfirmation;
+    if (cleanEmail != currentEmail) {
+      try {
+        final authRes = await _client.auth.updateUser(
+          UserAttributes(email: cleanEmail),
+          emailRedirectTo: buildResetPasswordRedirectUrl(isWeb: kIsWeb),
+        );
+        final updatedAuthEmail = authRes.user?.email?.trim().toLowerCase();
+        if (updatedAuthEmail == cleanEmail) {
+          savedProfile = savedProfile.copyWith(email: cleanEmail);
+          _current = savedProfile;
+          _controller.add(_current);
+        } else {
+          pendingEmailConfirmation = cleanEmail;
+        }
+      } catch (error) {
+        return Failure(mapError(error));
+      }
+    }
+
+    return Success(
+      ProfileUpdateResult(
+        profile: savedProfile,
+        pendingEmailConfirmation: pendingEmailConfirmation,
+      ),
+    );
   }
 
   @override

@@ -133,6 +133,16 @@ void main() {
             final detailRect = tester.getRect(find.text('Lihat Detail'));
             final dockItemRect = tester.getRect(find.text('Beranda'));
             expect(detailRect.bottom, lessThan(dockItemRect.top));
+
+            final cardRect = tester.getRect(
+              find.byKey(const ValueKey('peta-summary-card')),
+            );
+            final dockSlotRect = tester.getRect(
+              find.byKey(const ValueKey('warga-dock-item-0')),
+            );
+            final dockOuterTop = dockSlotRect.top - 8.0;
+            final gap = dockOuterTop - cardRect.bottom;
+            expect(gap, inInclusiveRange(6.0, 20.0));
           }
         },
       );

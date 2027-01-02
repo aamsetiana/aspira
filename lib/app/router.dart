@@ -11,6 +11,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/admin/presentation/dasbor_admin_page.dart';
 import '../features/admin/presentation/kelola_aspirasi_page.dart';
@@ -70,6 +71,180 @@ class AuthState {
   bool get isSignedIn => userId != null;
 }
 
+/// Transisi halaman halus yang menghormati pengaturan Reduce Motion sistem.
+CustomTransitionPage<T> _smoothPage<T>(
+  GoRouterState state,
+  Widget child, {
+  bool slideFromRight = false,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 240),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+      if (reduceMotion) {
+        return FadeTransition(opacity: curved, child: child);
+      }
+
+      if (slideFromRight) {
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.06, 0),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      }
+
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Kontainer cabang `StatefulShellRoute` dengan crossfade + slide terarah
+/// berbasis GPU, menjaga seluruh state cabang (peta, posisi scroll, tab) tetap
+/// hidup saat pengguna berpindah menu.
+class _AnimatedBranchContainer extends StatefulWidget {
+  const _AnimatedBranchContainer({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_AnimatedBranchContainer> createState() =>
+      _AnimatedBranchContainerState();
+}
+
+class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  int? _previousIndex;
+  double _direction = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1.0,
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _previousIndex = null);
+        }
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedBranchContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      _previousIndex = oldWidget.currentIndex;
+      _direction = widget.currentIndex > oldWidget.currentIndex ? 1.0 : -1.0;
+      final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      _controller.duration = Duration(milliseconds: reduceMotion ? 140 : 260);
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          _buildBranch(i, reduceMotion),
+      ],
+    );
+  }
+
+  Widget _buildBranch(int index, bool reduceMotion) {
+    final isActive = index == widget.currentIndex;
+    final isPrevious = index == _previousIndex;
+
+    return KeyedSubtree(
+      key: ValueKey('branch-$index'),
+      child: Offstage(
+        offstage: !isActive && !isPrevious,
+        child: TickerMode(
+          enabled: isActive,
+          child: IgnorePointer(
+            ignoring: !isActive,
+            child: AnimatedBuilder(
+              animation: _controller,
+              child: widget.children[index],
+              builder: (context, child) {
+                if (!_controller.isAnimating || (!isActive && !isPrevious)) {
+                  return child!;
+                }
+                final t = _controller.value;
+                if (isActive) {
+                  final fade = Curves.easeOutCubic.transform(
+                    ((t - 0.08) / 0.92).clamp(0.0, 1.0),
+                  );
+                  final dx = reduceMotion
+                      ? 0.0
+                      : (1.0 - Curves.easeOutCubic.transform(t)) *
+                            20.0 *
+                            _direction;
+                  return Opacity(
+                    opacity: fade,
+                    child: Transform.translate(
+                      offset: Offset(dx, 0),
+                      child: child,
+                    ),
+                  );
+                }
+
+                final fadeOut = 1.0 -
+                    Curves.easeOut.transform((t / 0.72).clamp(0.0, 1.0));
+                final dx = reduceMotion
+                    ? 0.0
+                    : -Curves.easeOutCubic.transform(t) * 14.0 * _direction;
+                return Opacity(
+                  opacity: fadeOut,
+                  child: Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: child,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Membangun router. [authState] dibaca ulang setiap kali sesi berubah.
 GoRouter buildRouter(
   ValueListenable<AuthState> authState, {
@@ -126,89 +301,160 @@ GoRouter buildRouter(
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const PembukaPage(),
+        pageBuilder: (context, state) =>
+            _smoothPage(state, const PembukaPage()),
       ),
       GoRoute(
         path: Routes.pembuka,
-        builder: (context, state) => const PembukaPage(),
+        pageBuilder: (context, state) =>
+            _smoothPage(state, const PembukaPage()),
       ),
       GoRoute(
         path: Routes.masuk,
-        builder: (context, state) => const MasukPage(),
+        pageBuilder: (context, state) => _smoothPage(state, const MasukPage()),
       ),
       GoRoute(
         path: Routes.daftar,
-        builder: (context, state) => const DaftarPage(),
+        pageBuilder: (context, state) => _smoothPage(state, const DaftarPage()),
       ),
       GoRoute(
         path: Routes.aturUlangSandi,
-        builder: (context, state) => const AturUlangSandiPage(),
+        pageBuilder: (context, state) =>
+            _smoothPage(state, const AturUlangSandiPage()),
       ),
       GoRoute(
         path: Routes.loginCallback,
-        builder: (context, state) => const PembukaPage(),
+        pageBuilder: (context, state) =>
+            _smoothPage(state, const PembukaPage()),
       ),
-      ShellRoute(
-        builder: (context, state, child) => AppShell(
-          isAdmin: false,
-          currentLocation: state.matchedLocation,
-          child: child,
-        ),
-        routes: [
-          GoRoute(
-            path: Routes.beranda,
-            builder: (context, state) => const BerandaPage(),
-          ),
-          GoRoute(
-            path: Routes.peta,
-            builder: (context, state) => const PetaPage(),
-          ),
-          GoRoute(
-            path: Routes.lapor,
-            builder: (context, state) => const LaporPage(),
-          ),
-          GoRoute(
-            path: Routes.laporanSaya,
-            builder: (context, state) => const LaporanSayaPage(),
-          ),
-          GoRoute(
-            path: Routes.aspirasi,
-            builder: (context, state) => const AspirasiPage(),
-          ),
-          GoRoute(
-            path: Routes.profil,
-            builder: (context, state) => const ProfilPage(),
-          ),
-          GoRoute(
-            path: '/laporan/:id',
-            builder: (context, state) => DetailLaporanPage(
-              reportId: state.pathParameters['id']!,
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _AnimatedBranchContainer(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
             ),
+        builder: (context, state, navigationShell) => AppShell(
+          isAdmin: false,
+          currentLocation: state.uri.path.isNotEmpty
+              ? state.uri.path
+              : state.matchedLocation,
+          navigationShell: navigationShell,
+          child: navigationShell,
+        ),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.beranda,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: BerandaPage()),
+              ),
+              GoRoute(
+                path: Routes.laporanSaya,
+                pageBuilder: (context, state) => _smoothPage(
+                  state,
+                  const LaporanSayaPage(),
+                  slideFromRight: true,
+                ),
+              ),
+              GoRoute(
+                path: '/laporan/:id',
+                pageBuilder: (context, state) => _smoothPage(
+                  state,
+                  DetailLaporanPage(reportId: state.pathParameters['id']!),
+                  slideFromRight: true,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.peta,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: PetaPage()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.lapor,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: LaporPage()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.aspirasi,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: AspirasiPage()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.profil,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ProfilPage()),
+              ),
+            ],
           ),
         ],
       ),
-      ShellRoute(
-        builder: (context, state, child) => AppShell(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _AnimatedBranchContainer(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
+            ),
+        builder: (context, state, navigationShell) => AppShell(
           isAdmin: true,
-          currentLocation: state.matchedLocation,
-          child: child,
+          currentLocation: state.uri.path.isNotEmpty
+              ? state.uri.path
+              : state.matchedLocation,
+          navigationShell: navigationShell,
+          child: navigationShell,
         ),
-        routes: [
-          GoRoute(
-            path: Routes.admin,
-            builder: (context, state) => const DasborAdminPage(),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.admin,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: DasborAdminPage()),
+              ),
+            ],
           ),
-          GoRoute(
-            path: Routes.adminLaporan,
-            builder: (context, state) => const KelolaLaporanPage(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.adminLaporan,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: KelolaLaporanPage()),
+              ),
+            ],
           ),
-          GoRoute(
-            path: Routes.adminAspirasi,
-            builder: (context, state) => const KelolaAspirasiPage(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.adminAspirasi,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: KelolaAspirasiPage()),
+              ),
+            ],
           ),
-          GoRoute(
-            path: Routes.adminPengaturan,
-            builder: (context, state) => const PengaturanAdminPage(),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.adminPengaturan,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: PengaturanAdminPage()),
+              ),
+            ],
           ),
         ],
       ),
