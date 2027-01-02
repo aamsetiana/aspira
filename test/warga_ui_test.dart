@@ -164,19 +164,30 @@ void main() {
       expect(find.text('Aspirasi warga'), findsOneWidget);
     });
 
-    testWidgets('ProfilPage bersih tanpa overflow (${entry.key})', (tester) async {
-      _setViewport(tester, entry.value);
-      final authRepo = InMemoryAuthRepository(
-        initialProfile: InMemoryAuthRepository.demoWarga,
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'ProfilPage bersih tanpa overflow (${entry.key}, ${mode.name})',
+        (tester) async {
+          _setViewport(tester, entry.value);
+          final authRepo = InMemoryAuthRepository(
+            initialProfile: InMemoryAuthRepository.demoWarga,
+          );
+          addTearDown(authRepo.dispose);
+
+          await tester.pumpWidget(
+            _wrap(const ProfilPage(), authRepo: authRepo, mode: mode),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Sari Wulandari'), findsOneWidget);
+          expect(find.text('sari.wulandari@desa.id · Warga'), findsOneWidget);
+          expect(find.text('Edit profil'), findsOneWidget);
+          expect(find.text('Ubah kata sandi'), findsOneWidget);
+          expect(find.text('Informasi pribadi'), findsNothing);
+        },
       );
-      addTearDown(authRepo.dispose);
-
-      await tester.pumpWidget(_wrap(const ProfilPage(), authRepo: authRepo));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.text('Sari Wulandari'), findsOneWidget);
-    });
+    }
   }
 
   testWidgets('DetailLaporanPage tombol dukung mengubah jumlah dukungan', (tester) async {
@@ -534,4 +545,194 @@ void main() {
       },
     );
   }
+
+  for (final entry in viewports.entries) {
+    for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'BerandaPage ganti segmen & filter kosong tanpa overflow (${entry.key}, ${mode.name})',
+        (tester) async {
+          _setViewport(tester, entry.value);
+          final authRepo = InMemoryAuthRepository(
+            initialProfile: InMemoryAuthRepository.demoWarga,
+          );
+          final reportRepo = InMemoryReportRepository();
+          addTearDown(authRepo.dispose);
+          addTearDown(reportRepo.dispose);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                authRepositoryProvider.overrideWithValue(authRepo),
+                reportRepositoryProvider.overrideWithValue(reportRepo),
+              ],
+              child: MaterialApp(
+                theme: buildLightTheme(),
+                darkTheme: buildDarkTheme(),
+                themeMode: mode,
+                home: const BerandaPage(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Pindah segmen Laporan -> Progres -> Laporan.
+          await tester.tap(find.text('Progres'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Progres laporan di sekitar'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.text('Laporan'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Laporan terbaru di sekitar'), findsOneWidget);
+
+          // Pilih kategori kosong -> sorotan hilang & pesan kosong tampil.
+          final nearbyTitle = find.textContaining('Laporan terbaru di sekitar');
+          await tester.ensureVisible(nearbyTitle);
+          await tester.pumpAndSettle();
+          final chipList = find.byType(ListView).last;
+          await tester.drag(chipList, const Offset(-320, 0));
+          await tester.pumpAndSettle();
+          final drainaseChip = find.text('Drainase');
+          await tester.ensureVisible(drainaseChip);
+          await tester.pumpAndSettle();
+          await tester.tap(drainaseChip);
+          await tester.pumpAndSettle();
+          expect(find.text('Belum ada laporan di kategori ini'), findsOneWidget);
+          expect(find.text('Tahap 3 dari 4'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  testWidgets('BerandaPage dengan 1 laporan tidak menduplikasi kartu sorotan', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(360, 800));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoWarga,
+    );
+    addTearDown(authRepo.dispose);
+    final single = Report(
+      id: 'rep-single',
+      kode: '#A-E3D0',
+      pelaporId: InMemoryAuthRepository.demoWarga.id,
+      pelaporDisamarkan: 'Aam S.',
+      kategori: ReportCategory.jalanRusak,
+      deskripsi: 'Jalan berlubang cukup dalam di depan balai warga.',
+      latitude: -6.9275,
+      longitude: 107.7215,
+      alamat: 'Jalan Tunas 3 No. 45',
+      status: ReportStatus.menunggu,
+      dibuatPada: DateTime(2026, 12, 20, 10),
+      diperbaruiPada: DateTime(2026, 12, 20, 10),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          reportsListProvider.overrideWith((_) => Stream.value([single])),
+          myReportsProvider.overrideWith((_) => Stream.value([single])),
+        ],
+        child: MaterialApp(
+          theme: buildDarkTheme(),
+          home: const BerandaPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jalan Rusak'), findsOneWidget);
+    expect(
+      find.text('Semua laporan sekitar sudah tampil di sorotan'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ProfilPage edit profil memperbarui nama & email dan tampil instan', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoWarga,
+    );
+    addTearDown(authRepo.dispose);
+
+    await tester.pumpWidget(_wrap(const ProfilPage(), authRepo: authRepo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('profil-edit-header-btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit profil'), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-profil-telepon')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('edit-profil-nama')),
+      'Budi Santoso',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('edit-profil-email')),
+      'budi.santoso@desa.id',
+    );
+
+    final saveBtn = find.byKey(const ValueKey('edit-profil-simpan'));
+    await tester.ensureVisible(saveBtn);
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profil berhasil diperbarui.'), findsOneWidget);
+    expect(find.text('Budi Santoso'), findsOneWidget);
+    expect(find.text('budi.santoso@desa.id · Warga'), findsOneWidget);
+    expect(authRepo.currentProfile?.peran, UserRole.warga);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ProfilPage dialog ubah kata sandi memvalidasi dan menyimpan', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    final authRepo = InMemoryAuthRepository(
+      initialProfile: InMemoryAuthRepository.demoWarga,
+    );
+    addTearDown(authRepo.dispose);
+
+    await tester.pumpWidget(_wrap(const ProfilPage(), authRepo: authRepo));
+    await tester.pumpAndSettle();
+
+    final tile = find.text('Ubah kata sandi');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('ubah-sandi-baru')), '123');
+    await tester.enterText(
+      find.byKey(const ValueKey('ubah-sandi-konfirmasi')),
+      '456',
+    );
+    await tester.tap(find.byKey(const ValueKey('ubah-sandi-simpan')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kata sandi minimal 8 karakter.'), findsOneWidget);
+    expect(find.text('Konfirmasi kata sandi tidak sama.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ubah-sandi-baru')),
+      'sandibaru123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('ubah-sandi-konfirmasi')),
+      'sandibaru123',
+    );
+    await tester.tap(find.byKey(const ValueKey('ubah-sandi-simpan')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kata sandi berhasil diperbarui.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

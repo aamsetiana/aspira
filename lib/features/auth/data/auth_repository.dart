@@ -6,6 +6,8 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,7 +15,39 @@ import '../../../core/errors.dart';
 import '../../../core/result.dart';
 import '../../../core/supabase.dart';
 import '../../../shared/models/models.dart';
+import '../presentation/auth_validators.dart';
 import 'supabase_auth_repository.dart';
+
+/// Menormalkan kolom profil opsional: memangkas spasi dan mengubah string
+/// kosong menjadi `null`.
+String? normalizeOptionalProfileText(String? value) {
+  final clean = value?.trim() ?? '';
+  return clean.isEmpty ? null : clean;
+}
+
+class UpdateProfileInput {
+  const UpdateProfileInput({
+    required this.nama,
+    required this.email,
+    this.newAvatarBytes,
+    this.removeAvatar = false,
+  });
+
+  final String nama;
+  final String email;
+  final Uint8List? newAvatarBytes;
+  final bool removeAvatar;
+}
+
+class ProfileUpdateResult {
+  const ProfileUpdateResult({
+    required this.profile,
+    this.pendingEmailConfirmation,
+  });
+
+  final Profile profile;
+  final String? pendingEmailConfirmation;
+}
 
 abstract interface class AuthRepository {
   Profile? get currentProfile;
@@ -45,6 +79,8 @@ abstract interface class AuthRepository {
   Future<Result<void>> resetPassword({required String email});
 
   Future<Result<void>> updatePassword({required String newPassword});
+
+  Future<Result<ProfileUpdateResult>> updateProfile(UpdateProfileInput input);
 
   Future<Result<void>> cancelPasswordRecovery();
 
@@ -211,6 +247,47 @@ class InMemoryAuthRepository implements AuthRepository {
     _passwordRecoveryPending = false;
     _recoveryController.add(false);
     return const Success(null);
+  }
+
+  @override
+  Future<Result<ProfileUpdateResult>> updateProfile(
+    UpdateProfileInput input,
+  ) async {
+    final current = _current;
+    if (current == null) {
+      return const Failure(
+        AppError(
+          kind: ErrorKind.unauthorized,
+          message: 'Sesi tidak aktif. Silakan masuk kembali.',
+        ),
+      );
+    }
+    final namaErr = AuthValidators.validateNama(input.nama);
+    final emailErr = AuthValidators.validateEmail(input.email);
+    final firstError = namaErr ?? emailErr;
+    if (firstError != null) {
+      return Failure(
+        AppError(kind: ErrorKind.validation, message: firstError),
+      );
+    }
+
+    String? nextAvatarUrl = current.avatarUrl;
+    if (input.removeAvatar) {
+      nextAvatarUrl = null;
+    } else if (input.newAvatarBytes != null &&
+        input.newAvatarBytes!.isNotEmpty) {
+      nextAvatarUrl =
+          'data:image/jpeg;base64,${base64Encode(input.newAvatarBytes!)}';
+    }
+
+    _current = current.copyWith(
+      nama: input.nama.trim(),
+      email: input.email.trim().toLowerCase(),
+      avatarUrl: nextAvatarUrl,
+      diperbaruiPada: DateTime.now(),
+    );
+    _controller.add(_current);
+    return Success(ProfileUpdateResult(profile: _current!));
   }
 
   @override

@@ -352,5 +352,115 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Dasbor Admin'), findsOneWidget);
     });
+
+    testWidgets('perpindahan tab Warga & Admin halus serta menjaga state cabang', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final wargaAuth = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoWarga,
+      );
+      addTearDown(wargaAuth.dispose);
+      final wargaState = ValueNotifier(
+        const AuthState(userId: 'u-1', isAdmin: false, loading: false),
+      );
+      addTearDown(wargaState.dispose);
+      final wargaRouter = buildRouter(wargaState);
+      addTearDown(wargaRouter.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(wargaAuth)],
+          child: MaterialApp.router(
+            theme: buildDarkTheme(),
+            routerConfig: wargaRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void expectPillAligned(String pillKey, String itemKey) {
+        final pill = tester.getRect(find.byKey(ValueKey(pillKey)));
+        final item = tester.getRect(find.byKey(ValueKey(itemKey)));
+        expect(pill.left, closeTo(item.left, 0.5));
+        expect(pill.right, closeTo(item.right, 0.5));
+        expect(pill.top, closeTo(item.top, 0.5));
+        expect(pill.bottom, closeTo(item.bottom, 0.5));
+      }
+
+      // Ubah segmen Beranda ke Progres, lalu pindah ke Aspirasi -> Profil -> Beranda.
+      expectPillAligned('warga-dock-pill', 'warga-dock-item-0');
+      await tester.tap(find.text('Progres'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Progres laporan di sekitar'), findsOneWidget);
+
+      await tester.tap(find.text('Aspirasi').last);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+      expect(find.text('Aspirasi warga'), findsOneWidget);
+      expectPillAligned('warga-dock-pill', 'warga-dock-item-3');
+
+      await tester.tap(find.text('Profil').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Sari Wulandari'), findsOneWidget);
+      expectPillAligned('warga-dock-pill', 'warga-dock-item-4');
+
+      await tester.tap(find.text('Beranda').last);
+      await tester.pumpAndSettle();
+      // State segmen Progres tetap terjaga oleh StatefulShellRoute.
+      expect(find.textContaining('Progres laporan di sekitar'), findsOneWidget);
+      expectPillAligned('warga-dock-pill', 'warga-dock-item-0');
+      expect(tester.takeException(), isNull);
+
+      // Admin branch transitions
+      final adminAuth = InMemoryAuthRepository(
+        initialProfile: InMemoryAuthRepository.demoAdmin,
+      );
+      addTearDown(adminAuth.dispose);
+      final adminState = ValueNotifier(
+        const AuthState(userId: 'a-1', isAdmin: true, loading: false),
+      );
+      addTearDown(adminState.dispose);
+      final adminRouter = buildRouter(
+        adminState,
+        initialLocation: Routes.admin,
+      );
+      addTearDown(adminRouter.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(adminAuth)],
+          child: MaterialApp.router(
+            theme: buildDarkTheme(),
+            routerConfig: adminRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dasbor Admin'), findsOneWidget);
+      expectPillAligned('admin-dock-pill', 'admin-dock-item-0');
+
+      await tester.tap(find.text('Laporan').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Kelola laporan'), findsOneWidget);
+      expectPillAligned('admin-dock-pill', 'admin-dock-item-1');
+
+      await tester.tap(find.text('Aspirasi').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Kelola aspirasi'), findsOneWidget);
+      expectPillAligned('admin-dock-pill', 'admin-dock-item-2');
+
+      await tester.tap(find.text('Pengaturan').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Pengaturan panel'), findsOneWidget);
+      expectPillAligned('admin-dock-pill', 'admin-dock-item-3');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

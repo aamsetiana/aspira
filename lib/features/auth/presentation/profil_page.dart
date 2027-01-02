@@ -2,7 +2,8 @@
 // ASPIRA — Layar Profil Warga (Pemilik: @BadotBae, Issue #7)
 // ----------------------------------------------------------------------------
 // Adaptif compact (< 600 px) & expanded (>= 600 px) dengan kartu identitas
-// berfoto, 3 kotak statistik terpisah, menu pengaturan, & konfirmasi keluar.
+// berfoto, statistik terpisah, ringkasan informasi pribadi, edit profil,
+// ubah kata sandi, menu pengaturan, & konfirmasi keluar.
 // ============================================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,15 +13,45 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/breakpoints.dart';
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
+import '../../../core/result.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/providers/theme_provider.dart';
 import '../../aspirations/data/aspiration_repository.dart';
 import '../../reports/data/report_repository.dart';
 import '../../reports/presentation/widgets/warga_glass_ui.dart';
 import '../data/auth_repository.dart';
+import 'auth_validators.dart';
+import 'edit_profil_page.dart';
 
 class ProfilPage extends ConsumerWidget {
   const ProfilPage({super.key});
+
+  Future<void> _openEditProfil(BuildContext context) async {
+    final result = await openEditProfilPage(context);
+    if (result == null || !context.mounted) return;
+    final pendingEmail = result.pendingEmailConfirmation;
+    final message = pendingEmail != null
+        ? 'Profil diperbarui. Cek kotak masuk $pendingEmail untuk konfirmasi email baru.'
+        : 'Profil berhasil diperbarui.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _showChangePasswordDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ChangePasswordDialog(),
+    );
+    if (updated == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kata sandi berhasil diperbarui.')),
+      );
+    }
+  }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
     final p = WargaPalette.of(context);
@@ -62,17 +93,6 @@ class ProfilPage extends ConsumerWidget {
     }
   }
 
-  String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((e) => e.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'W';
-    if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
-    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(currentProfileProvider);
@@ -104,16 +124,16 @@ class ProfilPage extends ConsumerWidget {
 
               final identityCard = ClipRRect(
                 borderRadius: BorderRadius.circular(26),
-                child: SizedBox(
-                  height: 184,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Image.asset(
                         'assets/images/foto-kota.jpg',
                         fit: BoxFit.cover,
                       ),
-                      const DecoratedBox(
+                    ),
+                    const Positioned.fill(
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
@@ -125,7 +145,10 @@ class ProfilPage extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      Container(
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 184),
+                      child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(26),
                           border: Border.all(
@@ -134,26 +157,23 @@ class ProfilPage extends ConsumerWidget {
                         ),
                         padding: const EdgeInsets.all(18),
                         child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Container(
-                                  width: 56,
-                                  height: 56,
-                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.all(2),
                                   decoration: const BoxDecoration(
                                     color: Colors.white,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: Text(
-                                    _initials(displayName),
-                                    style: const TextStyle(
-                                      color: Color(0xFF1A1420),
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                  child: WargaInitialsAvatar(
+                                    name: displayName,
+                                    avatarUrl: profile?.avatarUrl,
+                                    size: 56,
                                   ),
                                 ),
                                 const Spacer(),
@@ -190,32 +210,38 @@ class ProfilPage extends ConsumerWidget {
                                 ),
                               ],
                             ),
-                            const Spacer(),
-                            Text(
-                              displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$displayEmail · ${profile?.peran.label ?? 'Warga'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.78),
-                                fontSize: 13,
-                              ),
+                            const SizedBox(height: 18),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$displayEmail · ${profile?.peran.label ?? 'Warga'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.78),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               );
 
@@ -249,6 +275,18 @@ class ProfilPage extends ConsumerWidget {
                 borderRadius: 26,
                 child: Column(
                   children: [
+                    _ProfileMenuTile(
+                      icon: Icons.manage_accounts_outlined,
+                      title: 'Edit profil',
+                      onTap: () => _openEditProfil(context),
+                    ),
+                    Divider(height: 1, color: p.glassBorder),
+                    _ProfileMenuTile(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Ubah kata sandi',
+                      onTap: () => _showChangePasswordDialog(context, ref),
+                    ),
+                    Divider(height: 1, color: p.glassBorder),
                     _ProfileMenuTile(
                       icon: p.isDark
                           ? Icons.dark_mode_rounded
@@ -297,18 +335,39 @@ class ProfilPage extends ConsumerWidget {
                   wide ? 32 : 108,
                 ),
                 children: [
-                  Text(
-                    'Profil',
-                    style: TextStyle(
-                      color: p.textPrimary,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Akun warga terverifikasi',
-                    style: TextStyle(color: p.textMuted, fontSize: 13),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Profil',
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Akun warga terverifikasi',
+                              style: TextStyle(
+                                color: p.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      WargaGlassIconButton(
+                        key: const ValueKey('profil-edit-header-btn'),
+                        icon: Icons.edit_outlined,
+                        tooltip: 'Edit profil',
+                        onPressed: () => _openEditProfil(context),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   if (wide)
@@ -366,6 +425,7 @@ class _StatBox extends StatelessWidget {
               color: p.textPrimary,
               fontSize: 22,
               fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: 4),
@@ -468,6 +528,182 @@ class _ProfileMenuTile extends StatelessWidget {
               ],
             ),
       onTap: onTap,
+    );
+  }
+}
+
+class _ChangePasswordDialog extends ConsumerStatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  ConsumerState<_ChangePasswordDialog> createState() =>
+      _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+  bool _saving = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+    });
+
+    final result = await ref
+        .read(authRepositoryProvider)
+        .updatePassword(newPassword: _passwordController.text);
+
+    if (!mounted) return;
+    switch (result) {
+      case Success<void>():
+        Navigator.of(context).pop(true);
+      case Failure<void>(:final error):
+        setState(() {
+          _saving = false;
+          _errorMessage = error.message;
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AspiraThemeTokens.of(context);
+    final p = WargaPalette.of(context);
+
+    return AlertDialog(
+      backgroundColor: p.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      title: Text(
+        'Ubah kata sandi',
+        style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+      ),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Masukkan kata sandi baru minimal 8 karakter untuk akun Anda.',
+                style: TextStyle(color: p.textMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                key: const ValueKey('ubah-sandi-baru'),
+                controller: _passwordController,
+                obscureText: _obscurePassword,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Kata sandi baru',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePassword
+                        ? 'Tampilkan kata sandi'
+                        : 'Sembunyikan kata sandi',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                  errorMaxLines: 2,
+                ),
+                validator: AuthValidators.validatePassword,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('ubah-sandi-konfirmasi'),
+                controller: _confirmController,
+                obscureText: _obscureConfirm,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Konfirmasi kata sandi baru',
+                  prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
+                  suffixIcon: IconButton(
+                    tooltip: _obscureConfirm
+                        ? 'Tampilkan konfirmasi kata sandi'
+                        : 'Sembunyikan konfirmasi kata sandi',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                  errorMaxLines: 2,
+                ),
+                validator: (value) => AuthValidators.validateConfirmPassword(
+                  value,
+                  _passwordController.text,
+                ),
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _errorMessage!,
+                  style: TextStyle(color: tokens.destructive, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const ValueKey('ubah-sandi-simpan'),
+          style: FilledButton.styleFrom(
+            backgroundColor: p.accent,
+            foregroundColor: p.onAccent,
+          ),
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: p.onAccent,
+                  ),
+                )
+              : const Text('Simpan kata sandi'),
+        ),
+      ],
     );
   }
 }

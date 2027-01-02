@@ -686,3 +686,55 @@ select test.assert('cabang belum_dapat_dilaksanakan -> ditinjau mencatat riwayat
   $$) = 0);
 
 reset role;
+
+-- ============================================================================
+-- UJI 0011: Edit profil akun warga (nama & avatar) dan proteksi kolom peran
+-- ============================================================================
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+update profiles
+set nama = 'Budi Warga',
+    avatar_url = 'https://example.supabase.co/storage/v1/object/public/avatars/11111111-1111-1111-1111-111111111111/avatar.jpg'
+where id = '11111111-1111-1111-1111-111111111111';
+
+select test.assert('warga BISA memperbarui nama dan avatar_url sendiri',
+  (
+    select nama = 'Budi Warga' and avatar_url is not null
+    from profiles
+    where id = '11111111-1111-1111-1111-111111111111'
+  ));
+
+select test.assert('warga TIDAK bisa mengubah peran saat mengedit nama dan avatar',
+  test.expect_error($$
+    update profiles
+    set nama = 'Budi Admin',
+        avatar_url = null,
+        peran = 'admin'
+    where id = '11111111-1111-1111-1111-111111111111'
+  $$));
+
+select test.assert('warga TIDAK bisa mengubah atau membaca profil warga lain',
+  test.affected_rows($$
+    update profiles
+    set nama = 'Diubah orang lain',
+        avatar_url = null
+    where id = '22222222-2222-2222-2222-222222222222'
+  $$) = 0
+  and (
+    select count(*) from profiles
+    where id = '22222222-2222-2222-2222-222222222222'
+  ) = 0);
+
+select test.assert('avatar_url > 500 karakter ditolak dan warga bisa mengosongkan avatar_url',
+  test.expect_error($$
+    update profiles set avatar_url = repeat('a', 501)
+    where id = '11111111-1111-1111-1111-111111111111'
+  $$)
+  and test.affected_rows($$
+    update profiles set avatar_url = null
+    where id = '11111111-1111-1111-1111-111111111111'
+  $$) = 1);
+
+reset role;

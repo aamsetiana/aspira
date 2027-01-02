@@ -323,8 +323,14 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                 );
               }
 
+              final mediaPaddingBottom = MediaQuery.paddingOf(context).bottom;
+              final viewPaddingBottom = MediaQuery.viewPaddingOf(context).bottom;
+              final hasShellDockInset =
+                  (mediaPaddingBottom - viewPaddingBottom) >= 48.0;
               final bottomClearance = size.isCompact
-                  ? MediaQuery.paddingOf(context).bottom + 94.0
+                  ? (hasShellDockInset
+                        ? mediaPaddingBottom + 10.0
+                        : viewPaddingBottom + 14.0)
                   : 16.0;
 
               return Stack(
@@ -335,7 +341,7 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: 280,
+                    height: 200,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -344,8 +350,8 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                             end: Alignment.bottomCenter,
                             colors: [
                               Color(0x000C0B10),
-                              Color(0x4D0C0B10),
-                              Color(0xA60C0B10),
+                              Color(0x380C0B10),
+                              Color(0x8F0C0B10),
                             ],
                             stops: [0.0, 0.45, 1.0],
                           ),
@@ -376,7 +382,7 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                   ),
                   Positioned(
                     right: 12,
-                    top: MediaQuery.paddingOf(context).top + 128,
+                    top: MediaQuery.paddingOf(context).top + 120,
                     child: mapControls,
                   ),
                   Positioned(
@@ -396,7 +402,7 @@ class _PetaPageState extends ConsumerState<PetaPage> {
                             _ReportCountPill(count: filtered.length),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         if (selected != null)
                           _ReportSummaryCard(report: selected)
                         else
@@ -565,56 +571,76 @@ class _MapFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
       child: Material(
-        color: selected
-            ? tokens.accent
-            : tokens.surfaceCard.withValues(alpha: 0.94),
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? tokens.accent : tokens.glassBorder,
-          ),
-        ),
+        type: MaterialType.transparency,
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: selected ? tokens.onAccent : tokens.textPrimary,
+            child: Center(
+              widthFactor: 1.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.14),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
-                    const SizedBox(width: 6),
                   ],
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: selected ? tokens.onAccent : tokens.textPrimary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                child: Material(
+                  color: selected
+                      ? tokens.accent
+                      : tokens.surfaceCard.withValues(alpha: 0.94),
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: selected ? tokens.accent : tokens.glassBorder,
                     ),
                   ),
-                ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(
+                            icon,
+                            size: 16,
+                            color: selected
+                                ? tokens.onAccent
+                                : tokens.textPrimary,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: selected
+                                ? tokens.onAccent
+                                : tokens.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -999,12 +1025,14 @@ class _ReportSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AspiraThemeTokens.of(context);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final showPhotoWidget =
         !isSupabaseConfigured || kDemoMode || _hasNetworkPhoto();
 
     return DecoratedBox(
+      key: const ValueKey('peta-summary-card'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
             color: tokens.cardShadow,
@@ -1016,126 +1044,148 @@ class _ReportSummaryCard extends StatelessWidget {
       child: Material(
         color: tokens.surfaceCard.withValues(alpha: 0.96),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: tokens.glassBorder),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tokens.glassBorder,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: showPhotoWidget
-                          ? ReportPhotoImage(
-                              report: report,
-                              width: 72,
-                              height: 72,
-                            )
-                          : ColoredBox(
-                              color: tokens.accentContainer,
-                              child: Icon(
-                                _iconForCategory(report.kategori),
-                                size: 28,
-                                color: tokens.onAccentContainer,
+          padding: const EdgeInsets.all(12),
+          child: AnimatedSwitcher(
+            duration: Duration(milliseconds: reduceMotion ? 100 : 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: Column(
+              key: ValueKey(report.id),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox(
+                        width: 60,
+                        height: 60,
+                        child: showPhotoWidget
+                            ? ReportPhotoImage(
+                                report: report,
+                                width: 60,
+                                height: 60,
+                              )
+                            : DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: categoryGradient(report.kategori),
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    _iconForCategory(report.kategori),
+                                    size: 26,
+                                    color: Colors.white,
+                                  ),
+                                ),
                               ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        StatusBadge(status: report.status),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${report.kode ?? report.id} · ${report.kategori.label}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.textPrimary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          report.alamat ??
-                              '${report.latitude.toStringAsFixed(5)}, ${report.longitude.toStringAsFixed(5)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: tokens.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    Icons.thumb_up_outlined,
-                    size: 16,
-                    color: tokens.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '${report.jumlahDukungan} dukungan',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.textMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: () => GoRouter.maybeOf(
-                      context,
-                    )?.push(Routes.detailLaporan(report.id)),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tokens.accent,
-                      foregroundColor: tokens.onAccent,
-                      shape: const StadiumBorder(),
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: StatusBadge(status: report.status),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                report.kode ?? report.id,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.textMuted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            report.kategori.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            report.alamat ??
+                                '${report.latitude.toStringAsFixed(5)}, ${report.longitude.toStringAsFixed(5)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                    iconAlignment: IconAlignment.end,
-                    label: const Text('Lihat Detail'),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.favorite_border_rounded,
+                      size: 15,
+                      color: tokens.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${report.jumlahDukungan} dukungan · ${formatRelativeId(report.diperbaruiPada)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: () => GoRouter.maybeOf(
+                        context,
+                      )?.push(Routes.detailLaporan(report.id)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tokens.accent,
+                        foregroundColor: tokens.onAccent,
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                      iconAlignment: IconAlignment.end,
+                      label: const Text('Lihat Detail'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

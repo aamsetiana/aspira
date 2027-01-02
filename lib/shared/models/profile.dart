@@ -17,6 +17,8 @@ abstract class Profile with _$Profile {
     @Default(UserRole.warga) UserRole peran,
     @JsonKey(name: 'dibuat_pada') required DateTime dibuatPada,
     String? email,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'diperbarui_pada') DateTime? diperbaruiPada,
   }) = _Profile;
 
   factory Profile.fromJson(Map<String, Object?> json) => _$ProfileFromJson(json);
